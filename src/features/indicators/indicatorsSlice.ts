@@ -6,7 +6,7 @@ import type {
   DraftMediaForm,
   DraftPublishForm,
 } from '../../types';
-import { mockIndicators } from '../../data';
+import { mockIndicators } from '../../api/mockData';
 import { biochemicalIndicatorApi } from '../../api/generated/client';
 import { toDraft, toIndicator } from '../../api/dto';
 import type { RootState } from '../../app/store';

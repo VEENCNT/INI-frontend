@@ -7,25 +7,12 @@
  * данными из localStorage — приложение остаётся полностью работоспособным,
  * включая вход, лайки, черновик, публикацию и удаление.
  */
-import axios, { type AxiosAdapter, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
-import { biochemicalIndicatorApi } from './generated/client';
+import type { AxiosAdapter, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
+import { http } from './http';
 import { assetUrl } from '../utils/asset';
+import { seedMockIndicators, type MockIndicator } from './mockData';
 
 const STORAGE_KEY = 'ini-mock-state-v3';
-
-export interface MockIndicator {
-  indicatorId: number;
-  title: string;
-  description: string;
-  lowerReferenceLimit: number;
-  upperReferenceLimit: number;
-  imageUrl?: string;
-  videoUrl?: string;
-  likesCount: number;
-  isLiked: boolean;
-  isOwner: boolean;
-  creatorId: number;
-}
 
 interface MockDraft {
   indicatorId: number | null;
@@ -43,33 +30,6 @@ interface MockState {
 }
 
 let currentUserId = 0;
-
-const asset = (file: string): string => assetUrl(file);
-
-function seedIndicators(): MockIndicator[] {
-  const rows: Array<[string, number, number, number, string, string]> = [
-    ['Нормальный Альбумин', 35, 50, 12, 'albumin.png', 'albumin.mp4'],
-    ['Высокий холестерин', 3, 5.2, 128, 'cholesterol.png', 'cholesterol.mp4'],
-    ['Нормальное число лимфоцитов', 2000, 4800, 7, 'lymphocytes.png', 'lymphocytes.mp4'],
-    ['Низкий Альбумин', 25, 35, 3, 'albumin.png', 'albumin.mp4'],
-    ['Нормальный холестерин', 3, 5.2, 42, 'cholesterol.png', 'cholesterol.mp4'],
-    ['Крайне низкий Альбумин', 10, 25, 0, 'lymphocytes.png', 'lymphocytes.mp4'],
-  ];
-  return rows.map(([title, lower, upper, likes, image, video], index) => ({
-    indicatorId: index + 1,
-    title,
-    description:
-      'Показатель крови, используемый для оценки питания и расчёта индекса нутритивной недостаточности.',
-    lowerReferenceLimit: lower,
-    upperReferenceLimit: upper,
-    imageUrl: asset(`images/${image}`),
-    videoUrl: asset(`videos/${video}`),
-    likesCount: likes,
-    isLiked: index === 1,
-    isOwner: false,
-    creatorId: 2,
-  }));
-}
 
 function seedDraft(): MockDraft {
   // Новый черновик должен быть пустым: без названия, описания и медиафайлов.
@@ -97,7 +57,7 @@ function loadState(): MockState {
   } catch {
     // повреждённое localStorage игнорируем — стартуем с демо-данных
   }
-  return { indicators: seedIndicators(), draft: seedDraft() };
+  return { indicators: seedMockIndicators(), draft: seedDraft() };
 }
 
 const state: MockState = loadState();
@@ -234,7 +194,7 @@ const mockAdapter: AxiosAdapter = async (config) => {
     const next = params.get('next') === 'true';
     const items = state.indicators.map(withViewer);
     if (items.length === 0) {
-      return response(config, toDto(seedIndicators()[0]));
+      return response(config, toDto(seedMockIndicators()[0]));
     }
     let index = 0;
     if (idParam !== null) {
@@ -287,7 +247,7 @@ const mockAdapter: AxiosAdapter = async (config) => {
       description: String(body.description ?? ''),
       lowerReferenceLimit: Number(body.lowerReferenceLimit ?? 0),
       upperReferenceLimit: Number(body.upperReferenceLimit ?? 0),
-      imageUrl: state.draft.imageUrl ?? asset('images/placeholder.png'),
+      imageUrl: state.draft.imageUrl ?? assetUrl('images/placeholder.png'),
       videoUrl: state.draft.videoUrl,
       likesCount: 0,
       isLiked: false,
@@ -332,8 +292,9 @@ export function installMockApi(): void {
   // Сохраняем стартовое состояние, чтобы mock-объекты были видны
   // в localStorage сразу, а не только после первого изменения.
   persist();
-  axios.defaults.adapter = mockAdapter;
-  biochemicalIndicatorApi.instance.defaults.adapter = mockAdapter;
+  // Достаточно одного места: и сгенерированный клиент, и authApi ходят
+  // через общий экземпляр http (см. ./http.ts).
+  http.defaults.adapter = mockAdapter;
 }
 
 /** Включён ли демонстрационный режим. */
