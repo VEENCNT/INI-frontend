@@ -89,7 +89,10 @@ describe('загрузка плитки', () => {
     const action = await store.dispatch(fetchIndicators({}));
 
     expect(action.type).toBe(fetchIndicators.fulfilled.type);
-    expect(listIds()).toEqual(ids(mockIndicators.slice(0, 20)));
+    const newestFirst = [...mockIndicators].sort(
+      (left, right) => right.indicatorId - left.indicatorId,
+    );
+    expect(listIds()).toEqual(ids(newestFirst.slice(0, 20)));
     expect(selectHasNext(store.getState())).toBe(true);
     // Время «запроса» к недоступному серверу не показываем как результат замера.
     expect(selectLastTiming(store.getState())).toBeNull();
@@ -198,14 +201,18 @@ describe('лента из Redis', () => {
     expect(feedCard()?.indicatorId).toBe(1);
   });
 
-  it('гостю при обрыве связи листает демонстрационную ленту', async () => {
+  it('гостю при обрыве связи листает случайную демонстрационную ленту', async () => {
     backend.failRequests = true;
 
     await store.dispatch(fetchFeedFirst());
-    expect(feedCard()?.indicatorId).toBe(mockIndicators[0].indicatorId);
+    const first = feedCard()?.indicatorId;
+    expect(mockIndicators.some((item) => item.indicatorId === first)).toBe(true);
 
     await store.dispatch(fetchFeedNext());
-    expect(feedCard()?.indicatorId).toBe(mockIndicators[1].indicatorId);
+    const second = feedCard()?.indicatorId;
+    expect(mockIndicators.some((item) => item.indicatorId === second)).toBe(true);
+    // В наборе из 100 карточек соседние карточки не повторяются.
+    expect(second).not.toBe(first);
   });
 
   it('авторизованному пользователю при обрыве связи сообщает об ошибке', async () => {

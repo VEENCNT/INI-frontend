@@ -14,7 +14,7 @@
 import type { AxiosAdapter, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
 import { http } from './http';
 import { assetUrl } from '../utils/asset';
-import { MOCK_FEED_SIZE, seedMockIndicators, type MockIndicator } from './mockData';
+import { createMockFeedIds, MOCK_FEED_SIZE, seedMockIndicators, type MockIndicator } from './mockData';
 
 const STORAGE_KEY = 'ini-mock-state-v4';
 const DEFAULT_PAGE_SIZE = 20;
@@ -165,31 +165,19 @@ function ownerKey(): string {
   return currentUserId ? `user:${currentUserId}` : 'guest';
 }
 
-/** Перемешивание копии массива (как ORDER BY random() на бэкенде). */
-function shuffled<T>(items: T[]): T[] {
-  const result = [...items];
-  for (let index = result.length - 1; index > 0; index -= 1) {
-    const randomIndex = Math.floor(Math.random() * (index + 1));
-    [result[index], result[randomIndex]] = [result[randomIndex], result[index]];
-  }
-  return result;
-}
-
 /**
- * Стартовый набор ленты совпадает с офлайн-fallback: первые 100 карточек
- * общего демонстрационного набора в исходном порядке. Последующие наборы
- * перемешиваются, как случайная лента в Redis.
+ * Лента из 100 случайных неповторяющихся карточек — как набор в Redis.
+ * Источник тот же, что и у офлайн-fallback; порядок перемешивается заново.
  */
-function buildFeedIds(shuffle: boolean): number[] {
-  const ids = state.indicators.map((item) => item.indicatorId);
-  return (shuffle ? shuffled(ids) : ids).slice(0, MOCK_FEED_SIZE);
+function buildFeedIds(): number[] {
+  return createMockFeedIds(state.indicators);
 }
 
 function ensureFeed(): MockFeed | null {
   if (state.indicators.length === 0) return null;
   const owner = ownerKey();
   if (!feedState || feedState.owner !== owner || feedState.ids.length === 0) {
-    feedState = { owner, ids: buildFeedIds(false), cursor: 0, batch: 1 };
+    feedState = { owner, ids: buildFeedIds(), cursor: 0, batch: 1 };
   }
   return feedState;
 }
@@ -198,7 +186,7 @@ function advanceFeed(feed: MockFeed): void {
   feed.cursor += 1;
   if (feed.cursor >= feed.ids.length) {
     feed.batch += 1;
-    feed.ids = buildFeedIds(true);
+    feed.ids = buildFeedIds();
     feed.cursor = 0;
   }
 }
@@ -251,10 +239,13 @@ const mockAdapter: AxiosAdapter = async (config) => {
   if (path === '/api/biochemical-indicators' && method === 'get') {
     const rawConcentration = params.get('indicatorConcentration');
     const concentration = rawConcentration !== null ? Number(rawConcentration) : null;
-    const filtered = state.indicators.filter((item) => {
-      if (concentration === null || Number.isNaN(concentration)) return true;
-      return concentration >= item.lowerReferenceLimit && concentration <= item.upperReferenceLimit;
-    });
+    const filtered = state.indicators
+      .filter((item) => {
+        if (concentration === null || Number.isNaN(concentration)) return true;
+        return concentration >= item.lowerReferenceLimit && concentration <= item.upperReferenceLimit;
+      })
+      // Как бэкенд: сначала самые новые показатели (по убыванию indicator_id).
+      .sort((left, right) => right.indicatorId - left.indicatorId);
 
     const requestedPage = Number(params.get('page') ?? 1);
     const requestedLimit = Number(params.get('limit') ?? DEFAULT_PAGE_SIZE);

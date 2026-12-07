@@ -117,6 +117,40 @@ describe('страница «Плитка»', () => {
     expect(backend.requests.at(-1)?.params).toBe('indicatorConcentration=35&page=1&limit=20');
   });
 
+  it('при возврате на страницу сохраняет фильтр и страницу', async () => {
+    const user = userEvent.setup();
+    backend.indicators = [
+      makeIndicator(1, { lowerReferenceLimit: 10, upperReferenceLimit: 20 }),
+      makeIndicator(2, { lowerReferenceLimit: 30, upperReferenceLimit: 40 }),
+    ];
+
+    const first = renderWithProviders(<BiochemicalIndicatorGridPage />, {
+      store,
+      route: ROUTES.grid,
+    });
+    await waitFor(() => {
+      expect(document.querySelector('.loading-overlay')).toBeNull();
+    });
+
+    fireEvent.input(document.querySelector('input[type=range]')!, { target: { value: '35' } });
+    await user.click(screen.getByRole('button', { name: 'Поиск' }));
+    await waitFor(() => {
+      expect(cards()).toHaveLength(1);
+    });
+
+    // Уводим со страницы и возвращаемся с тем же Redux-состоянием.
+    first.unmount();
+    renderWithProviders(<BiochemicalIndicatorGridPage />, { store, route: ROUTES.grid });
+
+    await waitFor(() => {
+      expect(document.querySelector('.loading-overlay')).toBeNull();
+    });
+    expect(cards()).toHaveLength(1);
+    expect(screen.getByText('Показатель 2')).toBeInTheDocument();
+    expect(screen.getByText('Фильтр: 35 ед.')).toBeInTheDocument();
+    expect(document.querySelector<HTMLInputElement>('input[type=range]')?.value).toBe('35');
+  });
+
   it('переходит вперёд и назад по кнопкам пагинации', async () => {
     const user = userEvent.setup();
     backend.indicators = Array.from({ length: 25 }, (_, index) => makeIndicator(index + 1));

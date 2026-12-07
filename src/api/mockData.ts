@@ -60,6 +60,21 @@ const MOCK_MEDIA: Array<[string, string]> = [
 
 export const MOCK_FEED_SIZE = 100;
 
+/** Перемешивание копии массива (как ORDER BY random() на бэкенде). */
+export function shuffleItems<T>(items: readonly T[]): T[] {
+  const result = [...items];
+  for (let index = result.length - 1; index > 0; index -= 1) {
+    const randomIndex = Math.floor(Math.random() * (index + 1));
+    [result[index], result[randomIndex]] = [result[randomIndex], result[index]];
+  }
+  return result;
+}
+
+/** Случайный набор id для ленты: 100 уникальных карточек из общего набора. */
+export function createMockFeedIds(indicators: readonly { indicatorId: number }[]): number[] {
+  return shuffleItems(indicators.map((indicator) => indicator.indicatorId)).slice(0, MOCK_FEED_SIZE);
+}
+
 export function seedMockIndicators(): MockIndicator[] {
   const count = MOCK_NAMES.length * MOCK_LEVELS.length; // 120 карточек
   return Array.from({ length: count }, (_, index) => {

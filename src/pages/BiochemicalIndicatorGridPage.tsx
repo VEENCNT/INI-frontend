@@ -48,11 +48,16 @@ const BiochemicalIndicatorGridPage: React.FC = () => {
 
   const [sliderValue, setSliderValue] = useState<number>(filterValue ?? 5000);
   const scrollRef = useRef<HTMLDivElement>(null);
+  // Фильтр и страница живут в Redux, поэтому при возврате на «Плитку»
+  // запрашиваем именно их, а не сбрасываем список на первую страницу без фильтра.
+  const initialQueryRef = useRef({
+    indicatorConcentration: filterValue ?? undefined,
+    page,
+    limit,
+  });
 
-  // Первая страница при открытии. Фильтр в запрос не передаём: он хранится
-  // в Redux отдельно и применяется кнопкой «Поиск».
   useEffect(() => {
-    dispatch(fetchIndicators({}));
+    dispatch(fetchIndicators(initialQueryRef.current));
   }, [dispatch]);
 
   const scrollToTop = () => {

@@ -14,7 +14,7 @@ import type {
   IndicatorsQuery,
   QueryTiming,
 } from '../../types';
-import { MOCK_FEED_SIZE, mockIndicators } from '../../api/mockData';
+import { createMockFeedIds, mockIndicators } from '../../api/mockData';
 import {
   DEFAULT_PAGE_SIZE,
   fetchFeedCard,
@@ -160,7 +160,9 @@ function buildMockPage(
   page: number,
   limit: number,
 ): { items: BiochemicalIndicator[]; hasNext: boolean } {
-  const filtered = applyMockFilter(mockIndicators, filter);
+  const filtered = applyMockFilter(mockIndicators, filter).sort(
+    (left, right) => right.indicatorId - left.indicatorId,
+  );
   const start = (page - 1) * limit;
   const items = filtered.slice(start, start + limit);
   return { items, hasNext: start + items.length < filtered.length };
@@ -383,27 +385,38 @@ function applyFeedCard(state: IndicatorsState, card: BiochemicalIndicator) {
 }
 
 /**
- * Гостевой офлайн-режим: листаем демо-набор по кругу.
+ * Гостевой офлайн-режим: лента из 100 случайных карточек демо-набора.
+ * После последней карточки набор перемешивается заново.
  */
+let mockFeedIds: number[] = [];
+let mockFeedCursor = 0;
+
+function nextMockFeedCard(direction: 'first' | 'next'): BiochemicalIndicator | null {
+  if (mockIndicators.length === 0) return null;
+
+  if (direction === 'first' || mockFeedIds.length === 0) {
+    mockFeedIds = createMockFeedIds(mockIndicators);
+    mockFeedCursor = 0;
+  } else {
+    mockFeedCursor += 1;
+    if (mockFeedCursor >= mockFeedIds.length) {
+      mockFeedIds = createMockFeedIds(mockIndicators);
+      mockFeedCursor = 0;
+    }
+  }
+
+  const indicatorId = mockFeedIds[mockFeedCursor];
+  return mockIndicators.find((indicator) => indicator.indicatorId === indicatorId) ?? null;
+}
+
 function applyMockFeed(state: IndicatorsState, direction: 'first' | 'next') {
-  // Стартовая лента совпадает с первым набором демо-режима: те же 100 карточек
-  // из общего демонстрационного набора, поэтому офлайн и GitHub Pages не расходятся.
-  const mockFeed = mockIndicators.slice(0, MOCK_FEED_SIZE);
-  if (mockFeed.length === 0) {
+  const card = nextMockFeedCard(direction);
+  if (!card) {
     state.feedStatus = 'succeeded';
     return;
   }
-  indicatorsAdapter.upsertMany(state, mockFeed);
-
-  let index = 0;
-  if (direction === 'next') {
-    const currentIndex = mockFeed.findIndex(
-      (indicator) => indicator.indicatorId === state.feedCardId,
-    );
-    index = currentIndex >= 0 ? (currentIndex + 1) % mockFeed.length : 0;
-  }
-
-  state.feedCardId = mockFeed[index].indicatorId;
+  indicatorsAdapter.upsertOne(state, card);
+  state.feedCardId = card.indicatorId;
   state.feedStatus = 'succeeded';
   state.feedError = null;
 }
