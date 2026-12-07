@@ -45,6 +45,119 @@ export interface BiochemicalIndicatorResponseDto {
   likesCount: number;
 }
 
+export interface PaginatedBiochemicalIndicatorResponseDto {
+  /** Карточки текущей страницы */
+  data: BiochemicalIndicatorResponseDto[];
+  /**
+   * Общее количество записей, подходящих под фильтр
+   * @example 100007
+   */
+  total: number;
+  /**
+   * Текущая страница
+   * @example 1
+   */
+  page: number;
+  /**
+   * Размер страницы
+   * @example 20
+   */
+  limit: number;
+  /**
+   * Общее количество страниц
+   * @example 5001
+   */
+  totalPages: number;
+}
+
+export interface FeedSessionCardDto {
+  /**
+   * Порядковый номер карточки в ленте
+   * @example 1
+   */
+  position: number;
+  /**
+   * Идентификатор показателя
+   * @example 42
+   */
+  indicatorId: number;
+}
+
+export interface FeedSessionResponseDto {
+  /**
+   * Тип владельца ленты (без раскрытия идентификатора сессии)
+   * @example "guest"
+   */
+  ownerType: "guest" | "user";
+  /**
+   * Номер текущей ленты
+   * @example 1
+   */
+  batch: number;
+  /**
+   * Индекс текущей карточки (0 = первая)
+   * @example 0
+   */
+  cursor: number;
+  /**
+   * Количество карточек в ленте
+   * @example 100
+   */
+  total: number;
+  /** Содержимое ленты в Redis */
+  cards: FeedSessionCardDto[];
+}
+
+export interface BiochemicalIndicatorFeedResponseDto {
+  /** @example 1 */
+  indicatorId: object | null;
+  /** @example "Лимфоциты" */
+  title: string;
+  /** @example "Описание показателя" */
+  description: string;
+  /** @example 3.5 */
+  lowerReferenceLimit: number;
+  /** @example 6.1 */
+  upperReferenceLimit: number;
+  /** @example "http://minio/.../img.png" */
+  imageUrl: string;
+  /** @example "http://minio/.../vid.mp4" */
+  videoUrl: string;
+  /** @example 10 */
+  creatorId: object;
+  /** @example "2024-01-01T00:00:00.000Z" */
+  createdAt: object;
+  /** @example "2024-01-02T00:00:00.000Z" */
+  formedAt: object | null;
+  /**
+   * 1, если текущий пользователь — автор
+   * @example 1
+   */
+  isOwner: number;
+  /**
+   * 1, если текущий пользователь лайкнул
+   * @example 1
+   */
+  isLiked: number;
+  /** @example 5 */
+  likesCount: number;
+  /**
+   * Порядковый номер карточки в текущей ленте (1..100)
+   * @example 1
+   */
+  feedPosition: number;
+  /**
+   * Количество карточек в текущей ленте
+   * @example 100
+   */
+  feedTotal: number;
+  /**
+   * Номер текущей ленты (после 100 карточек начинается следующая)
+   * @example 1
+   */
+  feedBatch: number;
+}
+
 export interface PublishBiochemicalIndicatorDto {
   /** @example "Описание" */
   description: string;
@@ -278,18 +391,37 @@ export class BiochemicalIndicatorApi<
      * No description
      *
      * @tags Biochemical Indicators
-     * @name GetBiochemicalIndicators
-     * @summary Получить список показателей
+     * @name BiochemicalIndicatorControllerGetBiochemicalIndicatorsList
+     * @summary Получить список показателей (с пагинацией и фильтрацией)
      * @request GET:/api/biochemical-indicators
      */
-    getBiochemicalIndicators: (
+    biochemicalIndicatorControllerGetBiochemicalIndicatorsList: (
       query?: {
-        /** @example "5" */
+        /**
+         * Концентрация вещества в крови, ед.
+         * @example "5"
+         */
         indicatorConcentration?: string;
+        /**
+         * Номер страницы (нумерация начинается с 1)
+         * @min 1
+         * @max 1000000
+         * @default 1
+         * @example 1
+         */
+        page?: number;
+        /**
+         * Количество карточек на странице (от 1 до 100)
+         * @min 1
+         * @max 100
+         * @default 20
+         * @example 20
+         */
+        limit?: number;
       },
       params: RequestParams = {},
     ) =>
-      this.request<BiochemicalIndicatorResponseDto[], any>({
+      this.request<PaginatedBiochemicalIndicatorResponseDto, any>({
         path: `/api/biochemical-indicators`,
         method: "GET",
         query: query,
@@ -301,20 +433,39 @@ export class BiochemicalIndicatorApi<
      * No description
      *
      * @tags Biochemical Indicators
-     * @name GetBiochemicalIndicatorFeed
-     * @summary Получить ленту показателей
+     * @name BiochemicalIndicatorControllerGetBiochemicalIndicatorFeedSession
+     * @summary Показать 100 карточек текущей ленты из Redis
+     * @request GET:/api/biochemical-indicators/feed/session
+     */
+    biochemicalIndicatorControllerGetBiochemicalIndicatorFeedSession: (
+      params: RequestParams = {},
+    ) =>
+      this.request<FeedSessionResponseDto, any>({
+        path: `/api/biochemical-indicators/feed/session`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Biochemical Indicators
+     * @name BiochemicalIndicatorControllerGetBiochemcialIndicatorFeed
+     * @summary Получить карточку ленты (100 карточек в Redis, с порядковыми номерами)
      * @request GET:/api/biochemical-indicators/feed
      */
-    getBiochemicalIndicatorFeed: (
+    biochemicalIndicatorControllerGetBiochemcialIndicatorFeed: (
       query?: {
-        /** @example "10" */
-        indicatorId?: number;
-        /** @example "true" */
+        /**
+         * true — перейти к следующей карточке ленты
+         * @example "true"
+         */
         next?: string;
       },
       params: RequestParams = {},
     ) =>
-      this.request<BiochemicalIndicatorResponseDto, any>({
+      this.request<BiochemicalIndicatorFeedResponseDto, any>({
         path: `/api/biochemical-indicators/feed`,
         method: "GET",
         query: query,
@@ -326,12 +477,14 @@ export class BiochemicalIndicatorApi<
      * No description
      *
      * @tags Biochemical Indicators
-     * @name GetBiochemicalIndicatorDraft
+     * @name BiochemicalIndicatorControllerGetBiochemicalIndicatorDraft
      * @summary Получить черновик показателя
      * @request GET:/api/biochemical-indicators/draft
      * @secure
      */
-    getBiochemicalIndicatorDraft: (params: RequestParams = {}) =>
+    biochemicalIndicatorControllerGetBiochemicalIndicatorDraft: (
+      params: RequestParams = {},
+    ) =>
       this.request<BiochemicalIndicatorResponseDto, any>({
         path: `/api/biochemical-indicators/draft`,
         method: "GET",
@@ -344,12 +497,12 @@ export class BiochemicalIndicatorApi<
      * No description
      *
      * @tags Biochemical Indicators
-     * @name CreateBiochemicalIndicatorDraft
+     * @name BiochemicalIndicatorControllerCreateBiochemicalIndicatorDraft
      * @summary Создать или обновить черновик показателя
      * @request POST:/api/biochemical-indicators/draft
      * @secure
      */
-    createBiochemicalIndicatorDraft: (
+    biochemicalIndicatorControllerCreateBiochemicalIndicatorDraft: (
       data: {
         /** @example "Лимфоциты" */
         title?: string;
@@ -373,12 +526,12 @@ export class BiochemicalIndicatorApi<
      * No description
      *
      * @tags Biochemical Indicators
-     * @name PublishBiochemicalIndicator
+     * @name BiochemicalIndicatorControllerPublishBiochemicalIndicator
      * @summary Опубликовать показатель
      * @request PUT:/api/biochemical-indicators/draft/publish
      * @secure
      */
-    publishBiochemicalIndicator: (
+    biochemicalIndicatorControllerPublishBiochemicalIndicator: (
       data: PublishBiochemicalIndicatorDto,
       params: RequestParams = {},
     ) =>
@@ -395,12 +548,15 @@ export class BiochemicalIndicatorApi<
      * No description
      *
      * @tags Biochemical Indicators
-     * @name DeleteBiochemicalIndicator
+     * @name BiochemicalIndicatorControllerDeleteBiochemicalIndicator
      * @summary Удалить показатель
      * @request DELETE:/api/biochemical-indicators/{id}
      * @secure
      */
-    deleteBiochemicalIndicator: (id: number, params: RequestParams = {}) =>
+    biochemicalIndicatorControllerDeleteBiochemicalIndicator: (
+      id: number,
+      params: RequestParams = {},
+    ) =>
       this.request<void, any>({
         path: `/api/biochemical-indicators/${id}`,
         method: "DELETE",
@@ -412,12 +568,12 @@ export class BiochemicalIndicatorApi<
      * No description
      *
      * @tags Biochemical Indicators
-     * @name LikeBiochemicalIndicator
+     * @name BiochemicalIndicatorControllerLikeBiochemicalIndicator
      * @summary Поставить/убрать лайк
      * @request POST:/api/biochemical-indicators/{id}/like
      * @secure
      */
-    likeBiochemicalIndicator: (
+    biochemicalIndicatorControllerLikeBiochemicalIndicator: (
       id: number,
       data: LikeBiochemicalIndicatorDto,
       params: RequestParams = {},

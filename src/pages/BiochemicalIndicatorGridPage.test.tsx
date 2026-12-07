@@ -30,6 +30,9 @@ async function renderGrid() {
     store,
     route: '/biochemical-indicator/grid',
   });
+  await waitFor(() => {
+    expect(document.querySelector('.loading-overlay')).toBeNull();
+  });
 }
 
 describe('страница «Плитка»', () => {
@@ -40,6 +43,15 @@ describe('страница «Плитка»', () => {
 
     expect(cards()).toHaveLength(3);
     expect(screen.getByText('Показатель 1')).toBeInTheDocument();
+  });
+
+  it('показывает общее количество и страницу', async () => {
+    backend.indicators = Array.from({ length: 45 }, (_, index) => makeIndicator(index + 1));
+
+    await renderGrid();
+
+    expect(screen.getByText(/Найдено:/)).toHaveTextContent('Найдено: 45');
+    expect(screen.getByText(/Найдено:/)).toHaveTextContent('страница 1 из 3');
   });
 
   it('гостю не показывает лайки и удаление', async () => {
@@ -74,7 +86,7 @@ describe('страница «Плитка»', () => {
     });
   });
 
-  it('фильтрует показатели по кнопке «Поиск»', async () => {
+  it('фильтрует показатели по кнопке «Поиск» и сбрасывает страницу на первую', async () => {
     const user = userEvent.setup();
     backend.indicators = [
       makeIndicator(1, { lowerReferenceLimit: 10, upperReferenceLimit: 20 }),
@@ -90,5 +102,64 @@ describe('страница «Плитка»', () => {
       expect(cards()).toHaveLength(1);
     });
     expect(screen.getByText('Показатель 2')).toBeInTheDocument();
+    expect(backend.requests.at(-1)?.params).toBe('indicatorConcentration=35&page=1&limit=20');
+  });
+
+  it('переходит на следующую страницу по кнопке пагинации', async () => {
+    backend.indicators = Array.from({ length: 25 }, (_, index) => makeIndicator(index + 1));
+    await renderGrid();
+    expect(cards()).toHaveLength(20);
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Страница 2' }));
+
+    await waitFor(() => {
+      expect(cards()).toHaveLength(5);
+    });
+    expect(screen.getByText('Показатель 21')).toBeInTheDocument();
+    expect(backend.requests.at(-1)?.params).toBe('page=2&limit=20');
+  });
+
+  it('меняет размер страницы и запрашивает сервер с новым limit', async () => {
+    backend.indicators = Array.from({ length: 25 }, (_, index) => makeIndicator(index + 1));
+    await renderGrid();
+
+    fireEvent.change(screen.getByLabelText('Карточек на странице'), { target: { value: '50' } });
+
+    await waitFor(() => {
+      expect(cards()).toHaveLength(25);
+    });
+    expect(backend.requests.at(-1)?.params).toBe('page=1&limit=50');
+  });
+
+  it('показывает время последнего запроса и панель замера', async () => {
+    backend.indicators = [makeIndicator(1)];
+
+    await renderGrid();
+
+    expect(screen.getByTestId('query-time-panel')).toBeInTheDocument();
+    expect(screen.getByText(/Последний запрос:/)).toBeInTheDocument();
+    expect(document.querySelector('.query-time-badge')?.textContent).toMatch(/мс/);
+  });
+
+  it('«Замерить» добавляет замер в историю микробенчмарка', async () => {
+    backend.indicators = [makeIndicator(1)];
+    await renderGrid();
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Замерить' }));
+
+    await waitFor(() => {
+      expect(document.querySelectorAll('.benchmark-history-row')).toHaveLength(1);
+    });
+    expect(screen.getByText(/Медиана:/)).toBeInTheDocument();
+  });
+
+  it('открывает подробную карточку по кнопке «Подробнее»', async () => {
+    backend.indicators = [makeIndicator(1)];
+    await renderGrid();
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Подробнее' }));
+
+    expect(document.querySelector('.details-title')?.textContent).toBe('Показатель 1');
+    expect(document.querySelector('.details-description')?.textContent).toBe('Описание 1');
   });
 });

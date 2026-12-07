@@ -58,28 +58,75 @@ export const mockIndicators: BiochemicalIndicator[] = [
 /**
  * Стартовый набор демо-режима (?mock, GitHub Pages): с него начинается
  * состояние mock-бэкенда, если в localStorage ещё нет сохранённых данных.
+ *
+ * Набор должен быть больше 100 карточек: в демо-режиме лента, как и в Redis
+ * на бэкенде, состоит из 100 случайных неповторяющихся показателей, а плитка
+ * показывает пагинацию по большому списку.
  */
+const MOCK_NAMES = [
+  'Альбумин',
+  'Холестерин',
+  'Лимфоциты',
+  'Глюкоза',
+  'Инсулин',
+  'Тиреотропный гормон',
+  'С-реактивный белок',
+  'Ферритин',
+  'Гемоглобин',
+  'Эритроциты',
+  'Лейкоциты',
+  'Тромбоциты',
+  'Креатинин',
+  'Мочевина',
+  'Билирубин',
+  'АЛТ',
+  'АСТ',
+  'Амилаза',
+  'Кальций',
+  'Железо',
+  'Магний',
+  'Калий',
+  'Натрий',
+  'Витамин D',
+];
+
+const MOCK_LEVELS = [
+  'Крайне низкий',
+  'Низкий',
+  'Нижняя граница нормы',
+  'Нормальный',
+  'Верхняя граница нормы',
+];
+
+const MOCK_MEDIA: Array<[string, string]> = [
+  ['albumin.webp', 'albumin.mp4'],
+  ['cholesterol.webp', 'cholesterol.mp4'],
+  ['lymphocytes.webp', 'lymphocytes.mp4'],
+];
+
+export const MOCK_FEED_SIZE = 100;
+
 export function seedMockIndicators(): MockIndicator[] {
-  const rows: Array<[string, number, number, number, string, string]> = [
-    ['Нормальный Альбумин', 35, 50, 12, 'albumin.webp', 'albumin.mp4'],
-    ['Высокий холестерин', 3, 5.2, 128, 'cholesterol.webp', 'cholesterol.mp4'],
-    ['Нормальное число лимфоцитов', 2000, 4800, 7, 'lymphocytes.webp', 'lymphocytes.mp4'],
-    ['Низкий Альбумин', 25, 35, 3, 'albumin.webp', 'albumin.mp4'],
-    ['Нормальный холестерин', 3, 5.2, 42, 'cholesterol.webp', 'cholesterol.mp4'],
-    ['Крайне низкий Альбумин', 10, 25, 0, 'lymphocytes.webp', 'lymphocytes.mp4'],
-  ];
-  return rows.map(([title, lower, upper, likes, image, video], index) => ({
-    indicatorId: index + 1,
-    title,
-    description:
-      'Показатель крови, используемый для оценки питания и расчёта индекса нутритивной недостаточности.',
-    lowerReferenceLimit: lower,
-    upperReferenceLimit: upper,
-    imageUrl: assetUrl(`images/${image}`),
-    videoUrl: assetUrl(`videos/${video}`),
-    likesCount: likes,
-    isLiked: index === 1,
-    isOwner: false,
-    creatorId: 2,
-  }));
+  const count = MOCK_NAMES.length * MOCK_LEVELS.length; // 120 карточек
+  return Array.from({ length: count }, (_, index) => {
+    const name = MOCK_NAMES[index % MOCK_NAMES.length];
+    const level = MOCK_LEVELS[Math.floor(index / MOCK_NAMES.length)];
+    const lower = 100 + ((index * 137) % 4700);
+    const upper = lower + 30 + ((index * 53) % 270);
+    const [image, video] = MOCK_MEDIA[index % MOCK_MEDIA.length];
+
+    return {
+      indicatorId: index + 1,
+      title: `${level} ${name} (${index + 1})`,
+      description: `${name}: показатель крови, уровень — ${level.toLowerCase()}. Используется для оценки питания и расчёта индекса нутритивной недостаточности.`,
+      lowerReferenceLimit: lower,
+      upperReferenceLimit: upper,
+      imageUrl: assetUrl(`images/${image}`),
+      videoUrl: assetUrl(`videos/${video}`),
+      likesCount: (index * 7) % 150,
+      isLiked: index === 1,
+      isOwner: false,
+      creatorId: 2,
+    };
+  });
 }

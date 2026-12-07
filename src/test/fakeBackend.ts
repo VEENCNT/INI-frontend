@@ -5,6 +5,10 @@
  * должны проверять реализацию её же кодом. Адаптер ставится на общий
  * экземпляр http (см. src/api/http.ts), поэтому им пользуются и thunk'и,
  * и сгенерированный клиент.
+ *
+ * Поддерживает пагинацию списка и Redis-ленту из 100 карточек с порядковыми
+ * номерами: набор формируется один раз на владельца (гость/пользователь),
+ * после последней карточки начинается новая лента.
  */
 import type { AxiosAdapter, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
 import { http } from '../api/http';
@@ -35,12 +39,21 @@ export interface FakeDraft {
 export interface FakeBackendOptions {
   indicators?: FakeIndicator[];
   draft?: Partial<FakeDraft>;
+  /** Сколько карточек формируется в одной ленте (у бэкенда — 100). */
+  feedSize?: number;
 }
 
 export interface RecordedRequest {
   method: string;
   path: string;
   params: string;
+}
+
+interface FakeFeed {
+  owner: string;
+  ids: number[];
+  cursor: number;
+  batch: number;
 }
 
 /** Показатель с предсказуемыми значениями; поля можно переопределить. */
@@ -120,11 +133,14 @@ export class FakeBackend {
   /** Имитация обрыва связи: запросы падают, как при недоступном сервере. */
   failRequests = false;
   authenticated = false;
+  feedSize: number;
 
   private nextId: number;
+  private feed: FakeFeed | null = null;
 
   constructor(options: FakeBackendOptions = {}) {
     this.indicators = options.indicators ?? [makeIndicator(1), makeIndicator(2)];
+    this.feedSize = options.feedSize ?? 100;
     this.draft = {
       indicatorId: null,
       title: '',
@@ -173,6 +189,45 @@ export class FakeBackend {
     } as AxiosResponse<T>;
   }
 
+  /* --------------------------- Redis-лента ---------------------------- */
+
+  private owner(): string {
+    return this.authenticated ? 'user:1' : 'guest';
+  }
+
+  private buildFeedIds(): number[] {
+    return this.indicators.slice(0, this.feedSize).map((item) => item.indicatorId);
+  }
+
+  private ensureFeed(): FakeFeed {
+    const owner = this.owner();
+    if (!this.feed || this.feed.owner !== owner || this.feed.ids.length === 0) {
+      this.feed = { owner, ids: this.buildFeedIds(), cursor: 0, batch: 1 };
+    }
+    return this.feed;
+  }
+
+  /** Сдвиг курсора; после последней карточки формируется новая лента. */
+  private advanceFeed(feed: FakeFeed): void {
+    feed.cursor += 1;
+    if (feed.cursor >= feed.ids.length) {
+      feed.batch += 1;
+      feed.ids = this.buildFeedIds();
+      feed.cursor = 0;
+    }
+  }
+
+  private feedDto(feed: FakeFeed) {
+    const item = this.indicators.find((entry) => entry.indicatorId === feed.ids[feed.cursor]);
+    if (!item) return null;
+    return {
+      ...toDto(item),
+      feedPosition: feed.cursor + 1,
+      feedTotal: feed.ids.length,
+      feedBatch: feed.batch,
+    };
+  }
+
   private adapter: AxiosAdapter = async (config) => {
     const method = (config.method ?? 'get').toUpperCase();
     const path = requestPath(config);
@@ -204,30 +259,51 @@ export class FakeBackend {
     if (path === '/api/biochemical-indicators' && method === 'GET') {
       const raw = params.get('indicatorConcentration');
       const concentration = raw === null ? null : Number(raw);
-      const items = this.indicators
-        .filter(
-          (item) =>
-            concentration === null ||
-            Number.isNaN(concentration) ||
-            (concentration >= item.lowerReferenceLimit && concentration <= item.upperReferenceLimit),
-        )
-        .map(toDto);
-      return this.respond(config, items);
+      const filtered = this.indicators.filter(
+        (item) =>
+          concentration === null ||
+          Number.isNaN(concentration) ||
+          (concentration >= item.lowerReferenceLimit && concentration <= item.upperReferenceLimit),
+      );
+
+      const requestedPage = Number(params.get('page') ?? 1);
+      const requestedLimit = Number(params.get('limit') ?? 20);
+      const page = Number.isFinite(requestedPage) ? Math.max(1, Math.trunc(requestedPage)) : 1;
+      const limit = Number.isFinite(requestedLimit)
+        ? Math.min(100, Math.max(1, Math.trunc(requestedLimit)))
+        : 20;
+      const start = (page - 1) * limit;
+
+      return this.respond(config, {
+        data: filtered.slice(start, start + limit).map(toDto),
+        total: filtered.length,
+        page,
+        limit,
+        totalPages: Math.ceil(filtered.length / limit),
+      });
+    }
+
+    if (path === '/api/biochemical-indicators/feed/session' && method === 'GET') {
+      const feed = this.ensureFeed();
+      return this.respond(config, {
+        ownerType: this.authenticated ? 'user' : 'guest',
+        batch: feed.batch,
+        cursor: feed.cursor,
+        total: feed.ids.length,
+        cards: feed.ids.map((indicatorId, index) => ({ position: index + 1, indicatorId })),
+      });
     }
 
     if (path === '/api/biochemical-indicators/feed' && method === 'GET') {
-      if (this.indicators.length === 0) {
-        return this.respond(config, { message: 'not found' }, 404);
+      const feed = this.ensureFeed();
+      if (params.get('next') === 'true') {
+        this.advanceFeed(feed);
       }
-      const idParam = params.get('indicatorId');
-      const next = params.get('next') === 'true';
-      let index = 0;
-      if (idParam !== null) {
-        const found = this.indicators.findIndex((item) => item.indicatorId === Number(idParam));
-        index = found >= 0 ? found : 0;
-        if (next) index = (index + 1) % this.indicators.length;
+      const dto = this.feedDto(feed);
+      if (!dto) {
+        return this.respond(config, { message: 'Нет показателей для ленты' }, 503);
       }
-      return this.respond(config, toDto(this.indicators[index]));
+      return this.respond(config, dto);
     }
 
     if (path === '/api/biochemical-indicators/draft' && method === 'GET') {

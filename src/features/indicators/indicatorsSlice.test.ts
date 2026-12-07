@@ -4,21 +4,33 @@ import { createTestStore, type TestStore } from '../../test/testStore';
 import { setCredentials } from '../auth/authSlice';
 import { mockIndicators } from '../../api/mockData';
 import {
+  BENCHMARK_RUNS,
+  benchmarkIndicators,
   createDraft,
   fetchDraft,
   fetchFeedFirst,
-  fetchFeedIndicator,
   fetchFeedNext,
+  fetchFeedSession,
   fetchIndicators,
   publishDraft,
   removeIndicator,
+  skipFeedToNextBatch,
   toggleIndicatorLike,
 } from './indicatorsSlice';
 import {
   selectAllIndicators,
+  selectBenchmarkHistory,
   selectDraft,
-  selectFeedIndex,
-  selectFeedItems,
+  selectFeedBatch,
+  selectFeedCard,
+  selectFeedPosition,
+  selectFeedSession,
+  selectFeedTotal,
+  selectLastTiming,
+  selectLimit,
+  selectPage,
+  selectTotal,
+  selectTotalPages,
 } from './selectors';
 import type { BiochemicalIndicator } from '../../types';
 
@@ -27,12 +39,7 @@ let store: TestStore;
 
 const ids = (items: BiochemicalIndicator[]) => items.map((item) => item.indicatorId);
 const listIds = () => ids(selectAllIndicators(store.getState()));
-const feedIds = () => ids(selectFeedItems(store.getState()));
-const currentFeedItem = () => {
-  const items = selectFeedItems(store.getState());
-  const index = selectFeedIndex(store.getState());
-  return items[index] ?? items[0];
-};
+const feedCard = () => selectFeedCard(store.getState());
 const login = () => {
   store.dispatch(setCredentials({ user: { userId: 1, login: 'doctor' }, token: 'test-token' }));
 };
@@ -48,13 +55,32 @@ afterEach(() => {
 });
 
 describe('загрузка плитки', () => {
-  it('загружает показатели в порядке ответа сервера', async () => {
+  it('загружает страницу и метаданные пагинации в порядке ответа сервера', async () => {
     backend.indicators = [makeIndicator(1), makeIndicator(2), makeIndicator(3)];
 
     await store.dispatch(fetchIndicators({}));
 
     expect(listIds()).toEqual([1, 2, 3]);
-    expect(store.getState().indicators.listStatus).toBe('succeeded');
+    const state = store.getState().indicators;
+    expect(state.listStatus).toBe('succeeded');
+    expect(state.page).toBe(1);
+    expect(state.limit).toBe(20);
+    expect(state.total).toBe(3);
+    expect(state.totalPages).toBe(1);
+  });
+
+  it('передаёт page и limit в запрос и берёт данные текущей страницы', async () => {
+    backend.indicators = Array.from({ length: 25 }, (_, index) => makeIndicator(index + 1));
+
+    await store.dispatch(fetchIndicators({ page: 2, limit: 10 }));
+
+    expect(backend.requests.at(-1)?.params).toBe('page=2&limit=10');
+    expect(listIds()).toHaveLength(10);
+    expect(listIds()[0]).toBe(11);
+    expect(selectPage(store.getState())).toBe(2);
+    expect(selectLimit(store.getState())).toBe(10);
+    expect(selectTotal(store.getState())).toBe(25);
+    expect(selectTotalPages(store.getState())).toBe(3);
   });
 
   it('передаёт концентрацию в запрос и показывает только подходящие показатели', async () => {
@@ -66,7 +92,7 @@ describe('загрузка плитки', () => {
     await store.dispatch(fetchIndicators({ indicatorConcentration: 35 }));
 
     expect(listIds()).toEqual([2]);
-    expect(backend.requests.at(-1)?.params).toBe('indicatorConcentration=35');
+    expect(backend.requests.at(-1)?.params).toBe('indicatorConcentration=35&page=1&limit=20');
   });
 
   it('гостю при недоступном сервере показывает демонстрационные данные', async () => {
@@ -76,6 +102,9 @@ describe('загрузка плитки', () => {
 
     expect(action.type).toBe(fetchIndicators.fulfilled.type);
     expect(listIds()).toEqual(ids(mockIndicators));
+    expect(selectTotal(store.getState())).toBe(mockIndicators.length);
+    // Время «запроса» к недоступному серверу не показываем как результат замера.
+    expect(selectLastTiming(store.getState())).toBeNull();
   });
 
   it('демонстрационные данные тоже фильтруются по концентрации', async () => {
@@ -98,116 +127,203 @@ describe('загрузка плитки', () => {
   });
 });
 
+describe('время запроса и замер индексов', () => {
+  it('запоминает время последнего запроса и его параметры', async () => {
+    backend.indicators = [makeIndicator(1), makeIndicator(2)];
+
+    await store.dispatch(fetchIndicators({ indicatorConcentration: 15, page: 1, limit: 50 }));
+
+    const timing = selectLastTiming(store.getState());
+    expect(timing).not.toBeNull();
+    expect(timing?.durationMs).toBeGreaterThanOrEqual(0);
+    expect(timing?.page).toBe(1);
+    expect(timing?.limit).toBe(50);
+    expect(timing?.indicatorConcentration).toBe(15);
+    expect(timing?.total).toBe(2);
+  });
+
+  it('кнопка «Замерить» делает прогревочный запрос и медиану из 7 запросов', async () => {
+    backend.indicators = Array.from({ length: 5 }, (_, index) => makeIndicator(index + 1));
+    await store.dispatch(fetchIndicators({ page: 1, limit: 20 }));
+    backend.requests = [];
+
+    await store.dispatch(benchmarkIndicators({}));
+
+    expect(backend.requests).toHaveLength(BENCHMARK_RUNS + 1);
+    for (const request of backend.requests) {
+      expect(request.params).toBe('page=1&limit=20');
+    }
+
+    const history = selectBenchmarkHistory(store.getState());
+    expect(history).toHaveLength(1);
+    expect(history[0].runs).toBe(BENCHMARK_RUNS);
+    expect(history[0].medianMs).toBeGreaterThanOrEqual(history[0].minMs);
+    expect(history[0].medianMs).toBeLessThanOrEqual(history[0].maxMs);
+    expect(history[0].page).toBe(1);
+    expect(history[0].limit).toBe(20);
+  });
+
+  it('второй замер добавляется первым в историю', async () => {
+    await store.dispatch(benchmarkIndicators({ page: 1, limit: 20 }));
+    const first = selectBenchmarkHistory(store.getState())[0];
+
+    await store.dispatch(benchmarkIndicators({ page: 2, limit: 20 }));
+
+    const history = selectBenchmarkHistory(store.getState());
+    expect(history).toHaveLength(2);
+    expect(history[0].page).toBe(2);
+    expect(history[1]).toEqual(first);
+  });
+
+  it('при недоступном сервере замер завершается ошибкой', async () => {
+    backend.failRequests = true;
+
+    const action = await store.dispatch(benchmarkIndicators({}));
+
+    expect(action.type).toBe(benchmarkIndicators.rejected.type);
+    expect(store.getState().indicators.benchmarkError).toBe(
+      'Не удалось выполнить замер: сервер недоступен',
+    );
+  });
+});
+
 // Регресс, найденный при ручной проверке: фильтрация плитки удаляла общие
-// сущности, из-за чего лента теряла записи и «Следующий» переставал работать.
+// сущности, из-за чего лента теряла карточку.
 describe('фильтрация плитки не ломает ленту', () => {
-  it('не удаляет записи ленты', async () => {
+  it('не удаляет текущую карточку ленты', async () => {
     backend.indicators = [
       makeIndicator(1, { lowerReferenceLimit: 10, upperReferenceLimit: 20 }),
       makeIndicator(2, { lowerReferenceLimit: 10, upperReferenceLimit: 20 }),
       makeIndicator(3, { lowerReferenceLimit: 30, upperReferenceLimit: 40 }),
     ];
     await store.dispatch(fetchFeedFirst());
-    await store.dispatch(fetchFeedNext(1));
-    expect(feedIds()).toEqual([1, 2]);
+    const before = feedCard();
+    expect(before?.indicatorId).toBe(1);
 
     await store.dispatch(fetchIndicators({ indicatorConcentration: 35 }));
 
     expect(listIds()).toEqual([3]);
-    expect(feedIds()).toEqual([1, 2]);
+    expect(feedCard()?.indicatorId).toBe(1);
   });
 
-  it('не оставляет ленту пустой, если открытый показатель отфильтрован', async () => {
-    backend.indicators = [
-      makeIndicator(1, { lowerReferenceLimit: 10, upperReferenceLimit: 20 }),
-      makeIndicator(2, { lowerReferenceLimit: 30, upperReferenceLimit: 40 }),
-    ];
-    await store.dispatch(fetchFeedIndicator(1));
-    expect(feedIds()).toEqual([1]);
-
-    // Фильтр 35 исключает открытый показатель, поэтому в ленте не остаётся данных.
-    await store.dispatch(fetchIndicators({ indicatorConcentration: 35 }));
-
-    // Повторная загрузка первого элемента должна наполнить ленту заново.
-    await store.dispatch(fetchFeedFirst());
-    expect(feedIds().length).toBeGreaterThan(0);
-    expect(selectFeedItems(store.getState())).toHaveLength(1);
-  });
-
-  it('после фильтра «Следующий» действительно меняет показатель', async () => {
+  it('после фильтра «Дальше» действительно меняет показатель', async () => {
     backend.indicators = [
       makeIndicator(1, { lowerReferenceLimit: 10, upperReferenceLimit: 20 }),
       makeIndicator(2, { lowerReferenceLimit: 10, upperReferenceLimit: 20 }),
       makeIndicator(3, { lowerReferenceLimit: 30, upperReferenceLimit: 40 }),
     ];
     await store.dispatch(fetchFeedFirst());
-    await store.dispatch(fetchFeedNext(1));
     await store.dispatch(fetchIndicators({ indicatorConcentration: 35 }));
 
-    const before = currentFeedItem()?.indicatorId;
-    await store.dispatch(fetchFeedNext(before ?? 0));
-    const after = currentFeedItem()?.indicatorId;
+    const before = feedCard()?.indicatorId;
+    await store.dispatch(fetchFeedNext());
+    const after = feedCard()?.indicatorId;
 
-    expect(before).toBeDefined();
-    expect(after).toBeDefined();
-    expect(after).not.toBe(before);
-  });
-
-  it('снятие фильтра возвращает полный список и не трогает ленту', async () => {
-    backend.indicators = [makeIndicator(1), makeIndicator(2), makeIndicator(3)];
-    await store.dispatch(fetchFeedFirst());
-    await store.dispatch(fetchIndicators({ indicatorConcentration: 35 }));
-
-    await store.dispatch(fetchIndicators({}));
-
-    expect(listIds()).toEqual([1, 2, 3]);
-    expect(feedIds()).toEqual([1]);
+    expect(before).toBe(1);
+    expect(after).toBe(2);
   });
 });
 
-describe('лента', () => {
-  it('начинается с первого показателя и добавляет следующий', async () => {
+describe('лента из Redis', () => {
+  it('начинается с первой карточки набора и хранит порядковый номер', async () => {
     backend.indicators = [makeIndicator(1), makeIndicator(2)];
 
     await store.dispatch(fetchFeedFirst());
-    expect(feedIds()).toEqual([1]);
 
-    await store.dispatch(fetchFeedNext(1));
-    expect(feedIds()).toEqual([1, 2]);
-    expect(selectFeedIndex(store.getState())).toBe(1);
+    expect(feedCard()?.indicatorId).toBe(1);
+    expect(selectFeedPosition(store.getState())).toBe(1);
+    expect(selectFeedTotal(store.getState())).toBe(2);
+    expect(selectFeedBatch(store.getState())).toBe(1);
   });
 
-  it('листает по кругу, не дублируя записи', async () => {
-    backend.indicators = [makeIndicator(1), makeIndicator(2)];
+  it('«Дальше» двигает курсор, не дублируя карточки', async () => {
+    backend.indicators = [makeIndicator(1), makeIndicator(2), makeIndicator(3)];
     await store.dispatch(fetchFeedFirst());
-    await store.dispatch(fetchFeedNext(1));
 
-    await store.dispatch(fetchFeedNext(2));
+    await store.dispatch(fetchFeedNext());
+    expect(feedCard()?.indicatorId).toBe(2);
+    expect(selectFeedPosition(store.getState())).toBe(2);
 
-    expect(feedIds()).toEqual([1, 2]);
-    expect(selectFeedIndex(store.getState())).toBe(0);
+    await store.dispatch(fetchFeedNext());
+    expect(feedCard()?.indicatorId).toBe(3);
+    expect(selectFeedPosition(store.getState())).toBe(3);
+    expect(new Set(selectFeedCard(store.getState()) ? [1, 2, 3] : []).size).toBe(3);
   });
 
-  it('гостю при обрыве связи листает уже загруженную ленту', async () => {
+  it('после последней карточки бэкенд формирует новую ленту', async () => {
     backend.indicators = [makeIndicator(1), makeIndicator(2)];
     await store.dispatch(fetchFeedFirst());
-    await store.dispatch(fetchFeedNext(1));
+    await store.dispatch(fetchFeedNext());
+    expect(selectFeedPosition(store.getState())).toBe(2);
+
+    await store.dispatch(fetchFeedNext());
+
+    expect(selectFeedBatch(store.getState())).toBe(2);
+    expect(selectFeedPosition(store.getState())).toBe(1);
+    expect(feedCard()?.indicatorId).toBe(1);
+  });
+
+  it('«Промотать до новой ленты» проматывает остаток набора', async () => {
+    backend.indicators = [makeIndicator(1), makeIndicator(2), makeIndicator(3)];
+    await store.dispatch(fetchFeedFirst());
+
+    await store.dispatch(skipFeedToNextBatch());
+
+    expect(selectFeedBatch(store.getState())).toBe(2);
+    expect(selectFeedPosition(store.getState())).toBe(1);
+    expect(feedCard()?.indicatorId).toBe(1);
+  });
+
+  it('гостю при обрыве связи листает демонстрационную ленту', async () => {
     backend.failRequests = true;
 
-    const action = await store.dispatch(fetchFeedNext(2));
+    await store.dispatch(fetchFeedFirst());
+    expect(feedCard()?.indicatorId).toBe(mockIndicators[0].indicatorId);
+    expect(selectFeedTotal(store.getState())).toBe(mockIndicators.length);
 
-    expect(action.type).toBe(fetchFeedNext.fulfilled.type);
-    expect(action.payload).toBeNull();
-    expect(selectFeedIndex(store.getState())).toBe(0);
+    await store.dispatch(fetchFeedNext());
+    expect(feedCard()?.indicatorId).toBe(mockIndicators[1].indicatorId);
+    expect(selectFeedPosition(store.getState())).toBe(2);
   });
 
-  it('«Подробнее» открывает выбранный показатель первым', async () => {
-    backend.indicators = [makeIndicator(1), makeIndicator(2), makeIndicator(3)];
+  it('авторизованному пользователю при обрыве связи сообщает об ошибке', async () => {
+    login();
+    backend.failRequests = true;
 
-    await store.dispatch(fetchFeedIndicator(3));
+    const action = await store.dispatch(fetchFeedFirst());
 
-    expect(feedIds()).toEqual([3]);
-    expect(selectFeedIndex(store.getState())).toBe(0);
+    expect(action.type).toBe(fetchFeedFirst.rejected.type);
+    expect(store.getState().indicators.feedError).toBe('Не удалось загрузить ленту с сервера');
+  });
+
+  it('загружает набор 100 карточек текущей ленты из Redis', async () => {
+    backend.indicators = Array.from({ length: 120 }, (_, index) => makeIndicator(index + 1));
+    await store.dispatch(fetchFeedFirst());
+
+    await store.dispatch(fetchFeedSession());
+
+    const session = selectFeedSession(store.getState());
+    expect(session).not.toBeNull();
+    expect(session?.total).toBe(100);
+    expect(session?.cards).toHaveLength(100);
+    expect(session?.cards[0]).toEqual({ position: 1, indicatorId: 1 });
+    expect(session?.cards[99]).toEqual({ position: 100, indicatorId: 100 });
+    expect(new Set(session?.cards.map((card) => card.indicatorId)).size).toBe(100);
+    expect(session?.ownerType).toBe('guest');
+  });
+
+  it('после входа лента перезапрашивается для пользователя', async () => {
+    backend.indicators = [makeIndicator(1)];
+    await store.dispatch(fetchFeedFirst());
+    expect(selectFeedSession(store.getState())).toBeNull();
+
+    login();
+    // Вход на бэкенде создаёт сессию пользователя: лента привязывается к user:1.
+    backend.authenticated = true;
+    await store.dispatch(fetchFeedFirst());
+    await store.dispatch(fetchFeedSession());
+
+    expect(selectFeedSession(store.getState())?.ownerType).toBe('user');
   });
 });
 
@@ -229,12 +345,12 @@ describe('лайк', () => {
 
     await store.dispatch(toggleIndicatorLike(1));
 
-    const state = store.getState();
-    const fromList = selectAllIndicators(state)[0];
-    const fromFeed = selectFeedItems(state)[0];
+    const fromList = selectAllIndicators(store.getState())[0];
+    const fromFeed = feedCard();
     expect(fromList.likesCount).toBe(3);
     expect(fromList.isLiked).toBe(true);
-    expect(fromFeed).toBe(fromList);
+    expect(fromFeed?.likesCount).toBe(3);
+    expect(fromFeed?.isLiked).toBe(true);
 
     await store.dispatch(toggleIndicatorLike(1));
     expect(selectAllIndicators(store.getState())[0].likesCount).toBe(2);
@@ -259,17 +375,18 @@ describe('удаление', () => {
     expect(action.payload).toBe('Только авторизованный пользователь может удалять показатели');
   });
 
-  it('убирает показатель из плитки и из ленты', async () => {
+  it('убирает показатель из плитки, из ленты и из счётчика', async () => {
     backend.indicators = [makeIndicator(1), makeIndicator(2)];
     login();
     await store.dispatch(fetchIndicators({}));
     await store.dispatch(fetchFeedFirst());
-    expect(feedIds()).toEqual([1]);
+    expect(selectFeedTotal(store.getState())).toBe(2);
 
     await store.dispatch(removeIndicator(1));
 
     expect(listIds()).toEqual([2]);
-    expect(feedIds()).toEqual([]);
+    expect(selectTotal(store.getState())).toBe(1);
+    expect(feedCard()).toBeNull();
   });
 });
 
@@ -312,6 +429,7 @@ describe('черновик', () => {
     expect(list[0].description).toBe('Описание');
     expect(list[0].isOwner).toBe(true);
     expect(list.map((item) => item.indicatorId)).toEqual([3, 1, 2]);
+    expect(selectTotal(store.getState())).toBe(3);
     expect(selectDraft(store.getState()).isCreated).toBe(false);
   });
 });

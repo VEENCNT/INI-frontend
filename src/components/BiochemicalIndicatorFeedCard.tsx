@@ -123,6 +123,7 @@ const BiochemicalIndicatorFeedCard: React.FC<BiochemicalIndicatorFeedCardProps> 
           <div className="action-btn" onClick={onNext} style={{ cursor: 'pointer' }}>
             <img src={assetUrl('images/next.svg')} alt="Следующий" width="24" />
           </div>
+          <span className="action-text">Дальше</span>
         </div>
       </div>
     </div>

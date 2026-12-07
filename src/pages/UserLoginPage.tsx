@@ -3,6 +3,7 @@ import { Container, Form, Button, Alert } from 'react-bootstrap';
 import { useNavigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../app/hooks';
 import { setCredentials, setError, setLoading } from '../features/auth/authSlice';
+import { fetchFeedFirst } from '../features/indicators/indicatorsSlice';
 import { loginRequest } from '../api/authApi';
 import { isMockMode } from '../api/mockApi';
 import { ROUTES } from '../routes';
@@ -25,6 +26,9 @@ const UserLoginPage: React.FC = () => {
     try {
       const response = await loginRequest(login, password);
       dispatch(setCredentials({ user: response.user, token: response.token }));
+      // Лента привязана к владельцу: у авторизованного пользователя
+      // бэкенд формирует отдельный набор в Redis (user:<id>).
+      dispatch(fetchFeedFirst());
       navigate(ROUTES.grid);
     } catch {
       dispatch(setError('Неверный логин или пароль'));

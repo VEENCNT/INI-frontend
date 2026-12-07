@@ -3,15 +3,42 @@
   "paths": {
     "/api/biochemical-indicators": {
       "get": {
-        "operationId": "getBiochemicalIndicators",
+        "operationId": "BiochemicalIndicatorController_getBiochemicalIndicatorsList",
         "parameters": [
           {
             "name": "indicatorConcentration",
             "required": false,
             "in": "query",
+            "description": "Концентрация вещества в крови, ед.",
             "schema": {
               "example": "5",
               "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "Номер страницы (нумерация начинается с 1)",
+            "schema": {
+              "minimum": 1,
+              "maximum": 1000000,
+              "default": 1,
+              "example": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Количество карточек на странице (от 1 до 100)",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "example": 20,
+              "type": "number"
             }
           }
         ],
@@ -21,16 +48,35 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/BiochemicalIndicatorResponseDto"
-                  }
+                  "$ref": "#/components/schemas/PaginatedBiochemicalIndicatorResponseDto"
                 }
               }
             }
           }
         },
-        "summary": "Получить список показателей",
+        "summary": "Получить список показателей (с пагинацией и фильтрацией)",
+        "tags": [
+          "Biochemical Indicators"
+        ]
+      }
+    },
+    "/api/biochemical-indicators/feed/session": {
+      "get": {
+        "operationId": "BiochemicalIndicatorController_getBiochemicalIndicatorFeedSession",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedSessionResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Показать 100 карточек текущей ленты из Redis",
         "tags": [
           "Biochemical Indicators"
         ]
@@ -38,21 +84,13 @@
     },
     "/api/biochemical-indicators/feed": {
       "get": {
-        "operationId": "getBiochemicalIndicatorFeed",
+        "operationId": "BiochemicalIndicatorController_getBiochemcialIndicatorFeed",
         "parameters": [
-          {
-            "name": "indicatorId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "example": "10",
-              "type": "number"
-            }
-          },
           {
             "name": "next",
             "required": false,
             "in": "query",
+            "description": "true — перейти к следующей карточке ленты",
             "schema": {
               "example": "true",
               "type": "string"
@@ -65,13 +103,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BiochemicalIndicatorResponseDto"
+                  "$ref": "#/components/schemas/BiochemicalIndicatorFeedResponseDto"
                 }
               }
             }
           }
         },
-        "summary": "Получить ленту показателей",
+        "summary": "Получить карточку ленты (100 карточек в Redis, с порядковыми номерами)",
         "tags": [
           "Biochemical Indicators"
         ]
@@ -79,7 +117,7 @@
     },
     "/api/biochemical-indicators/draft": {
       "get": {
-        "operationId": "getBiochemicalIndicatorDraft",
+        "operationId": "BiochemicalIndicatorController_getBiochemicalIndicatorDraft",
         "parameters": [],
         "responses": {
           "200": {
@@ -104,7 +142,7 @@
         ]
       },
       "post": {
-        "operationId": "createBiochemicalIndicatorDraft",
+        "operationId": "BiochemicalIndicatorController_createBiochemicalIndicatorDraft",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -148,7 +186,7 @@
     },
     "/api/biochemical-indicators/draft/publish": {
       "put": {
-        "operationId": "publishBiochemicalIndicator",
+        "operationId": "BiochemicalIndicatorController_publishBiochemicalIndicator",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -178,7 +216,7 @@
     },
     "/api/biochemical-indicators/{id}": {
       "delete": {
-        "operationId": "deleteBiochemicalIndicator",
+        "operationId": "BiochemicalIndicatorController_deleteBiochemicalIndicator",
         "parameters": [
           {
             "name": "id",
@@ -207,7 +245,7 @@
     },
     "/api/biochemical-indicators/{id}/like": {
       "post": {
-        "operationId": "likeBiochemicalIndicator",
+        "operationId": "BiochemicalIndicatorController_likeBiochemicalIndicator",
         "parameters": [
           {
             "name": "id",
@@ -401,6 +439,201 @@
           "isOwner",
           "isLiked",
           "likesCount"
+        ]
+      },
+      "PaginatedBiochemicalIndicatorResponseDto": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Карточки текущей страницы",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BiochemicalIndicatorResponseDto"
+            }
+          },
+          "total": {
+            "type": "number",
+            "example": 100007,
+            "description": "Общее количество записей, подходящих под фильтр"
+          },
+          "page": {
+            "type": "number",
+            "example": 1,
+            "description": "Текущая страница"
+          },
+          "limit": {
+            "type": "number",
+            "example": 20,
+            "description": "Размер страницы"
+          },
+          "totalPages": {
+            "type": "number",
+            "example": 5001,
+            "description": "Общее количество страниц"
+          }
+        },
+        "required": [
+          "data",
+          "total",
+          "page",
+          "limit",
+          "totalPages"
+        ]
+      },
+      "FeedSessionCardDto": {
+        "type": "object",
+        "properties": {
+          "position": {
+            "type": "number",
+            "example": 1,
+            "description": "Порядковый номер карточки в ленте"
+          },
+          "indicatorId": {
+            "type": "number",
+            "example": 42,
+            "description": "Идентификатор показателя"
+          }
+        },
+        "required": [
+          "position",
+          "indicatorId"
+        ]
+      },
+      "FeedSessionResponseDto": {
+        "type": "object",
+        "properties": {
+          "ownerType": {
+            "type": "string",
+            "example": "guest",
+            "enum": [
+              "guest",
+              "user"
+            ],
+            "description": "Тип владельца ленты (без раскрытия идентификатора сессии)"
+          },
+          "batch": {
+            "type": "number",
+            "example": 1,
+            "description": "Номер текущей ленты"
+          },
+          "cursor": {
+            "type": "number",
+            "example": 0,
+            "description": "Индекс текущей карточки (0 = первая)"
+          },
+          "total": {
+            "type": "number",
+            "example": 100,
+            "description": "Количество карточек в ленте"
+          },
+          "cards": {
+            "description": "Содержимое ленты в Redis",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeedSessionCardDto"
+            }
+          }
+        },
+        "required": [
+          "ownerType",
+          "batch",
+          "cursor",
+          "total",
+          "cards"
+        ]
+      },
+      "BiochemicalIndicatorFeedResponseDto": {
+        "type": "object",
+        "properties": {
+          "indicatorId": {
+            "type": "object",
+            "example": 1,
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "example": "Лимфоциты"
+          },
+          "description": {
+            "type": "string",
+            "example": "Описание показателя"
+          },
+          "lowerReferenceLimit": {
+            "type": "number",
+            "example": 3.5
+          },
+          "upperReferenceLimit": {
+            "type": "number",
+            "example": 6.1
+          },
+          "imageUrl": {
+            "type": "string",
+            "example": "http://minio/.../img.png"
+          },
+          "videoUrl": {
+            "type": "string",
+            "example": "http://minio/.../vid.mp4"
+          },
+          "creatorId": {
+            "type": "object",
+            "example": 10
+          },
+          "createdAt": {
+            "type": "object",
+            "example": "2024-01-01T00:00:00.000Z"
+          },
+          "formedAt": {
+            "type": "object",
+            "example": "2024-01-02T00:00:00.000Z",
+            "nullable": true
+          },
+          "isOwner": {
+            "type": "number",
+            "example": 1,
+            "description": "1, если текущий пользователь — автор"
+          },
+          "isLiked": {
+            "type": "number",
+            "example": 1,
+            "description": "1, если текущий пользователь лайкнул"
+          },
+          "likesCount": {
+            "type": "number",
+            "example": 5
+          },
+          "feedPosition": {
+            "type": "number",
+            "example": 1,
+            "description": "Порядковый номер карточки в текущей ленте (1..100)"
+          },
+          "feedTotal": {
+            "type": "number",
+            "example": 100,
+            "description": "Количество карточек в текущей ленте"
+          },
+          "feedBatch": {
+            "type": "number",
+            "example": 1,
+            "description": "Номер текущей ленты (после 100 карточек начинается следующая)"
+          }
+        },
+        "required": [
+          "indicatorId",
+          "title",
+          "description",
+          "lowerReferenceLimit",
+          "upperReferenceLimit",
+          "imageUrl",
+          "videoUrl",
+          "creatorId",
+          "createdAt",
+          "formedAt",
+          "isOwner",
+          "isLiked",
+          "likesCount",
+          "feedPosition",
+          "feedTotal",
+          "feedBatch"
         ]
       },
       "PublishBiochemicalIndicatorDto": {

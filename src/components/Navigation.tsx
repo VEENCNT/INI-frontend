@@ -2,7 +2,12 @@ import React from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../app/hooks';
 import { clearCredentials } from '../features/auth/authSlice';
-import { fetchIndicators, resetFilter } from '../features/indicators/indicatorsSlice';
+import {
+  fetchFeedFirst,
+  fetchIndicators,
+  resetFeed,
+  resetFilter,
+} from '../features/indicators/indicatorsSlice';
 import { logoutRequest } from '../api/authApi';
 import { assetUrl } from '../utils/asset';
 import { ROUTES } from '../routes';
@@ -23,6 +28,10 @@ const Navigation: React.FC = () => {
     dispatch(clearCredentials());
     dispatch(resetFilter());
     dispatch(fetchIndicators({}));
+    // Лента привязана к владельцу: после выхода бэкенд уничтожает сессию,
+    // поэтому запрашиваем ленту гостя заново.
+    dispatch(resetFeed());
+    dispatch(fetchFeedFirst());
     navigate(ROUTES.feed);
   };
 

@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import type { BiochemicalIndicatorResponseDto } from './generated/biochemicalIndicatorApi';
-import { toDraft, toIndicator } from './dto';
+import type {
+  BiochemicalIndicatorFeedResponseDto,
+  BiochemicalIndicatorResponseDto,
+  FeedSessionResponseDto,
+  PaginatedBiochemicalIndicatorResponseDto,
+} from './generated/biochemicalIndicatorApi';
+import {
+  toDraft,
+  toFeedCard,
+  toFeedSession,
+  toIndicator,
+  toPaginatedIndicators,
+} from './dto';
 
 // Сгенерированные типы описывают некоторые поля как object|null, поэтому
 // фикстуры приводим явно: в тесте важно поведение маппинга, а не типы swagger.
@@ -76,5 +87,63 @@ describe('toDraft', () => {
     expect(draft.title).toBe('Черновик');
     expect(draft.imageUrl).toBe('http://minio.local/img.png');
     expect(draft.videoUrl).toBeUndefined();
+  });
+});
+
+describe('toPaginatedIndicators', () => {
+  it('переносит страницу и метаданные пагинации', () => {
+    const page = toPaginatedIndicators({
+      data: [dto({ indicatorId: 100018 }), dto({ indicatorId: 100017 })],
+      total: 100006,
+      page: 3,
+      limit: 20,
+      totalPages: 5001,
+    } as unknown as PaginatedBiochemicalIndicatorResponseDto);
+
+    expect(page.total).toBe(100006);
+    expect(page.page).toBe(3);
+    expect(page.limit).toBe(20);
+    expect(page.totalPages).toBe(5001);
+    expect(page.data.map((item) => item.indicatorId)).toEqual([100018, 100017]);
+  });
+});
+
+describe('toFeedCard', () => {
+  it('добавляет порядковый номер и номер ленты', () => {
+    const card = toFeedCard({
+      ...dto(),
+      feedPosition: 37,
+      feedTotal: 100,
+      feedBatch: 2,
+    } as unknown as BiochemicalIndicatorFeedResponseDto);
+
+    expect(card.indicatorId).toBe(7);
+    expect(card.feedPosition).toBe(37);
+    expect(card.feedTotal).toBe(100);
+    expect(card.feedBatch).toBe(2);
+  });
+});
+
+describe('toFeedSession', () => {
+  it('переносит набор 100 карточек с порядковыми номерами', () => {
+    const session = toFeedSession({
+      ownerType: 'guest',
+      batch: 1,
+      cursor: 4,
+      total: 100,
+      cards: [
+        { position: 1, indicatorId: 31163 },
+        { position: 2, indicatorId: 12805 },
+      ],
+    } as unknown as FeedSessionResponseDto);
+
+    expect(session.ownerType).toBe('guest');
+    expect(session.batch).toBe(1);
+    expect(session.cursor).toBe(4);
+    expect(session.total).toBe(100);
+    expect(session.cards).toEqual([
+      { position: 1, indicatorId: 31163 },
+      { position: 2, indicatorId: 12805 },
+    ]);
   });
 });

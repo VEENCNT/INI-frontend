@@ -1,10 +1,8 @@
 import React from 'react';
 import { Card, Button } from 'react-bootstrap';
-import { useNavigate } from 'react-router-dom';
 import type { BiochemicalIndicator } from '../types';
 import { resolveMediaUrl } from '../utils/media';
 import { assetUrl } from '../utils/asset';
-import { ROUTES } from '../routes';
 
 interface BiochemicalIndicatorGridCardProps {
   indicator: BiochemicalIndicator;
@@ -15,6 +13,8 @@ interface BiochemicalIndicatorGridCardProps {
   canDelete: boolean;
   onLike: (id: number) => void;
   onDelete: (id: number) => void;
+  /** Показать подробную карточку (модальное окно) */
+  onDetails: () => void;
 }
 
 const BiochemicalIndicatorGridCard: React.FC<BiochemicalIndicatorGridCardProps> = ({
@@ -24,11 +24,10 @@ const BiochemicalIndicatorGridCard: React.FC<BiochemicalIndicatorGridCardProps> 
   canDelete,
   onLike,
   onDelete,
+  onDetails,
 }) => {
   const likesCount = indicator.likesCount;
   const imageUrl = resolveMediaUrl(indicator.imageUrl);
-
-  const navigate = useNavigate();
 
   return (
     <Card className="h-100 shadow-none indicator-card">
@@ -66,7 +65,7 @@ const BiochemicalIndicatorGridCard: React.FC<BiochemicalIndicatorGridCardProps> 
             <Button
               variant="purple"
               className="btn-small flex-grow-1"
-              onClick={() => navigate(`${ROUTES.feed}?indicatorId=${indicator.indicatorId}`)}
+              onClick={onDetails}
             >
               Подробнее
             </Button>
