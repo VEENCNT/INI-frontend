@@ -35,7 +35,7 @@ export const mockIndicators: BiochemicalIndicator[] = [
     description: 'Повышенный уровень липидов, фактор риска сердечно-сосудистых заболеваний.',
     lowerReferenceLimit: 3.0,
     upperReferenceLimit: 5.2,
-    imageUrl: assetUrl('images/cholesterol.png'),
+    imageUrl: assetUrl('images/cholesterol.webp'),
     videoUrl: assetUrl('videos/cholesterol.mp4'),
     likesCount: 5,
     isLiked: false,
@@ -47,7 +47,7 @@ export const mockIndicators: BiochemicalIndicator[] = [
     description: 'Показатель углеводного обмена в пределах нормы.',
     lowerReferenceLimit: 2000,
     upperReferenceLimit: 4800,
-    imageUrl: assetUrl('images/lymphocytes.png'),
+    imageUrl: assetUrl('images/lymphocytes.webp'),
     videoUrl: assetUrl('videos/lymphocytes.mp4'),
     likesCount: 12,
     isLiked: false,
@@ -61,12 +61,12 @@ export const mockIndicators: BiochemicalIndicator[] = [
  */
 export function seedMockIndicators(): MockIndicator[] {
   const rows: Array<[string, number, number, number, string, string]> = [
-    ['Нормальный Альбумин', 35, 50, 12, 'albumin.png', 'albumin.mp4'],
-    ['Высокий холестерин', 3, 5.2, 128, 'cholesterol.png', 'cholesterol.mp4'],
-    ['Нормальное число лимфоцитов', 2000, 4800, 7, 'lymphocytes.png', 'lymphocytes.mp4'],
-    ['Низкий Альбумин', 25, 35, 3, 'albumin.png', 'albumin.mp4'],
-    ['Нормальный холестерин', 3, 5.2, 42, 'cholesterol.png', 'cholesterol.mp4'],
-    ['Крайне низкий Альбумин', 10, 25, 0, 'lymphocytes.png', 'lymphocytes.mp4'],
+    ['Нормальный Альбумин', 35, 50, 12, 'albumin.webp', 'albumin.mp4'],
+    ['Высокий холестерин', 3, 5.2, 128, 'cholesterol.webp', 'cholesterol.mp4'],
+    ['Нормальное число лимфоцитов', 2000, 4800, 7, 'lymphocytes.webp', 'lymphocytes.mp4'],
+    ['Низкий Альбумин', 25, 35, 3, 'albumin.webp', 'albumin.mp4'],
+    ['Нормальный холестерин', 3, 5.2, 42, 'cholesterol.webp', 'cholesterol.mp4'],
+    ['Крайне низкий Альбумин', 10, 25, 0, 'lymphocytes.webp', 'lymphocytes.mp4'],
   ];
   return rows.map(([title, lower, upper, likes, image, video], index) => ({
     indicatorId: index + 1,

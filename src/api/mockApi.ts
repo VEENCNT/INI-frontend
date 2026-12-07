@@ -247,7 +247,7 @@ const mockAdapter: AxiosAdapter = async (config) => {
       description: String(body.description ?? ''),
       lowerReferenceLimit: Number(body.lowerReferenceLimit ?? 0),
       upperReferenceLimit: Number(body.upperReferenceLimit ?? 0),
-      imageUrl: state.draft.imageUrl ?? assetUrl('images/placeholder.png'),
+      imageUrl: state.draft.imageUrl ?? assetUrl('images/albumin.webp'),
       videoUrl: state.draft.videoUrl,
       likesCount: 0,
       isLiked: false,

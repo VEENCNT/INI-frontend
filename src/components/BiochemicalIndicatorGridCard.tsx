@@ -34,9 +34,11 @@ const BiochemicalIndicatorGridCard: React.FC<BiochemicalIndicatorGridCardProps> 
     <Card className="h-100 shadow-none indicator-card">
       <div className="card-img-wrapper">
         <img
-          src={imageUrl || assetUrl('images/placeholder.png')}
+          src={imageUrl || assetUrl('images/albumin.webp')}
           alt={indicator.title}
           className="card-img-top"
+          loading="lazy"
+          decoding="async"
         />
       </div>
       <Card.Body className="p-2 d-flex flex-column">

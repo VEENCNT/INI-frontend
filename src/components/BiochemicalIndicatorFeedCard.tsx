@@ -75,7 +75,7 @@ const BiochemicalIndicatorFeedCard: React.FC<BiochemicalIndicatorFeedCardProps> 
       ) : (
         <video
           className="feed-bg"
-          src={assetUrl('videos/placeholder.mp4')}
+          src={assetUrl('videos/albumin.mp4')}
           preload="auto"
           autoPlay
           loop

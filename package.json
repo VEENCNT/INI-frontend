@@ -12,6 +12,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "generate:api": "swagger-typescript-api generate -p ./swagger.json -o ./src/api/generated --axios --api-class-name BiochemicalIndicatorApi -n biochemicalIndicatorApi",
+    "optimize:media": "node scripts/optimize-media.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc -b"
@@ -28,6 +29,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@ffmpeg-installer/ffmpeg": "^1.1.0",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.14",
@@ -43,6 +45,7 @@
     "globals": "^17.13.0",
     "jsdom": "^31.0.1",
     "mkcert": "^3.2.0",
+    "sharp": "^0.35.6",
     "swagger-typescript-api": "^13.14.0",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.71.2",
