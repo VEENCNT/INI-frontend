@@ -1,4 +1,10 @@
-import { createSlice, createAsyncThunk, type PayloadAction } from '@reduxjs/toolkit';
+import {
+  createSlice,
+  createAsyncThunk,
+  createEntityAdapter,
+  type EntityState,
+  type PayloadAction,
+} from '@reduxjs/toolkit';
 import type {
   BiochemicalIndicator,
   BiochemicalIndicatorDraft,
@@ -10,6 +16,9 @@ import { mockIndicators } from '../../api/mockData';
 import { biochemicalIndicatorApi } from '../../api/generated/client';
 import { toDraft, toIndicator } from '../../api/dto';
 import type { RootState } from '../../app/store';
+
+/** Статус одного асинхронного потока (соглашение RTK). */
+export type RequestStatus = 'idle' | 'loading' | 'succeeded' | 'failed';
 
 interface DraftState {
   loaded: boolean;
@@ -35,25 +44,41 @@ const emptyDraft: DraftState = {
   videoUrl: undefined,
 };
 
-interface IndicatorsState {
-  items: BiochemicalIndicator[];
-  loading: boolean;
-  error: string | null;
-  filterValue: number | null;
-  feedItems: BiochemicalIndicator[];
+/**
+ * Нормализованное хранилище показателей.
+ *
+ * Показатель хранится в одном месте (`entities`), а плитка и лента — это лишь
+ * два разных порядка одних и тех же id (`ids` и `feedIds`). Раньше данные
+ * дублировались в `items` и `feedItems`, и каждый лайк/удаление приходилось
+ * синхронизировать в двух списках вручную.
+ */
+export const indicatorsAdapter = createEntityAdapter<BiochemicalIndicator, number>({
+  selectId: (indicator) => indicator.indicatorId,
+});
+
+interface IndicatorsState extends EntityState<BiochemicalIndicator, number> {
+  /** Порядок ленты: данные берутся из entities, здесь только id. */
+  feedIds: number[];
   feedIndex: number;
-  feedLoading: boolean;
+  filterValue: number | null;
+  listStatus: RequestStatus;
+  feedStatus: RequestStatus;
+  draftStatus: RequestStatus;
+  listError: string | null;
+  draftError: string | null;
   draft: DraftState;
 }
 
 const initialState: IndicatorsState = {
-  items: [],
-  loading: false,
-  error: null,
-  filterValue: null,
-  feedItems: [],
+  ...indicatorsAdapter.getInitialState(),
+  feedIds: [],
   feedIndex: 0,
-  feedLoading: false,
+  filterValue: null,
+  listStatus: 'idle',
+  feedStatus: 'idle',
+  draftStatus: 'idle',
+  listError: null,
+  draftError: null,
   draft: emptyDraft,
 };
 
@@ -233,11 +258,8 @@ export const toggleIndicatorLike = createAsyncThunk<
   if (!isAuthenticated) {
     return rejectWithValue('Только авторизованный пользователь может ставить лайки');
   }
-  // Показатель может быть загружен и в плитке, и в ленте — берём актуальное состояние
-  // из любого списка, где он есть.
-  const indicator =
-    getState().indicators.items.find((item) => item.indicatorId === indicatorId) ??
-    getState().indicators.feedItems.find((item) => item.indicatorId === indicatorId);
+  // Показатель один на всё приложение: и плитка, и лента смотрят в entities.
+  const indicator = getState().indicators.entities[indicatorId];
   if (!indicator) {
     return rejectWithValue('Показатель не найден');
   }
@@ -277,7 +299,7 @@ const indicatorsSlice = createSlice({
       state.filterValue = null;
     },
     setFeedIndex(state, action: PayloadAction<number>) {
-      if (action.payload >= 0 && action.payload < state.feedItems.length) {
+      if (action.payload >= 0 && action.payload < state.feedIds.length) {
         state.feedIndex = action.payload;
       }
     },
@@ -285,129 +307,129 @@ const indicatorsSlice = createSlice({
   extraReducers: (builder) => {
     builder
       .addCase(fetchIndicators.pending, (state) => {
-        state.loading = true;
-        state.error = null;
+        state.listStatus = 'loading';
+        state.listError = null;
       })
       .addCase(fetchIndicators.fulfilled, (state, action) => {
-        state.loading = false;
-        state.items = action.payload;
+        state.listStatus = 'succeeded';
+        indicatorsAdapter.setAll(state, action.payload);
       })
       .addCase(fetchIndicators.rejected, (state, action) => {
-        state.loading = false;
-        state.error = action.payload ?? 'Ошибка загрузки';
+        state.listStatus = 'failed';
+        state.listError = action.payload ?? 'Ошибка загрузки';
       })
       .addCase(fetchFeedFirst.pending, (state) => {
-        state.feedLoading = true;
-        state.error = null;
+        state.feedStatus = 'loading';
       })
       .addCase(fetchFeedFirst.fulfilled, (state, action) => {
-        state.feedLoading = false;
-        if (state.feedItems.length === 0) {
-          state.feedItems = action.payload;
+        state.feedStatus = 'succeeded';
+        if (state.feedIds.length === 0) {
+          indicatorsAdapter.upsertMany(state, action.payload);
+          state.feedIds = action.payload.map((indicator) => indicator.indicatorId);
           state.feedIndex = 0;
         }
       })
-      .addCase(fetchFeedFirst.rejected, (state, action) => {
-        state.feedLoading = false;
-        state.error = action.payload ?? 'Ошибка загрузки ленты';
+      .addCase(fetchFeedFirst.rejected, (state) => {
+        state.feedStatus = 'failed';
       })
       .addCase(fetchFeedNext.pending, (state) => {
-        state.feedLoading = true;
+        state.feedStatus = 'loading';
       })
       .addCase(fetchFeedNext.fulfilled, (state, action) => {
-        state.feedLoading = false;
+        state.feedStatus = 'succeeded';
         if (action.payload === null) {
-          if (state.feedItems.length > 0) {
-            state.feedIndex = (state.feedIndex + 1) % state.feedItems.length;
+          // mock-режим гостя: листаем уже загруженную ленту по кругу
+          if (state.feedIds.length > 0) {
+            state.feedIndex = (state.feedIndex + 1) % state.feedIds.length;
           }
           return;
         }
-        const existingIndex = state.feedItems.findIndex(
-          (item) => item.indicatorId === action.payload!.indicatorId,
-        );
+        const indicatorId = action.payload.indicatorId;
+        indicatorsAdapter.upsertOne(state, action.payload);
+        const existingIndex = state.feedIds.indexOf(indicatorId);
         if (existingIndex !== -1) {
           state.feedIndex = existingIndex;
         } else {
-          state.feedItems = [...state.feedItems, action.payload!];
-          state.feedIndex = state.feedItems.length - 1;
+          state.feedIds.push(indicatorId);
+          state.feedIndex = state.feedIds.length - 1;
         }
       })
-      .addCase(fetchFeedNext.rejected, (state, action) => {
-        state.feedLoading = false;
-        state.error = action.payload ?? 'Ошибка загрузки ленты';
+      .addCase(fetchFeedNext.rejected, (state) => {
+        state.feedStatus = 'failed';
       })
       .addCase(fetchFeedIndicator.pending, (state) => {
-        state.feedLoading = true;
-        state.error = null;
+        state.feedStatus = 'loading';
       })
       .addCase(fetchFeedIndicator.fulfilled, (state, action) => {
-        state.feedLoading = false;
+        state.feedStatus = 'succeeded';
         // Начинаем ленту с выбранного показателя; дальше «Следующий» продолжит с него.
-        state.feedItems = [action.payload];
+        indicatorsAdapter.upsertOne(state, action.payload);
+        state.feedIds = [action.payload.indicatorId];
         state.feedIndex = 0;
       })
-      .addCase(fetchFeedIndicator.rejected, (state, action) => {
-        state.feedLoading = false;
-        state.error = action.payload ?? 'Ошибка загрузки показателя';
+      .addCase(fetchFeedIndicator.rejected, (state) => {
+        state.feedStatus = 'failed';
       })
       .addCase(fetchDraft.pending, (state) => {
-        state.loading = true;
-        state.error = null;
+        state.draftStatus = 'loading';
+        state.draftError = null;
       })
       .addCase(fetchDraft.fulfilled, (state, action) => {
-        state.loading = false;
+        state.draftStatus = 'succeeded';
         state.draft = draftFromResponse(action.payload);
       })
       .addCase(fetchDraft.rejected, (state, action) => {
-        state.loading = false;
+        state.draftStatus = 'failed';
         state.draft = { ...emptyDraft, loaded: true };
-        state.error = action.payload ?? 'Ошибка загрузки черновика';
+        state.draftError = action.payload ?? 'Ошибка загрузки черновика';
       })
       .addCase(createDraft.pending, (state) => {
-        state.loading = true;
-        state.error = null;
+        state.draftStatus = 'loading';
+        state.draftError = null;
       })
       .addCase(createDraft.fulfilled, (state, action) => {
-        state.loading = false;
+        state.draftStatus = 'succeeded';
         state.draft = draftFromResponse(action.payload);
       })
       .addCase(createDraft.rejected, (state, action) => {
-        state.loading = false;
-        state.error = action.payload ?? 'Ошибка создания черновика';
+        state.draftStatus = 'failed';
+        state.draftError = action.payload ?? 'Ошибка создания черновика';
       })
       .addCase(publishDraft.pending, (state) => {
-        state.loading = true;
-        state.error = null;
+        state.draftStatus = 'loading';
+        state.draftError = null;
       })
       .addCase(publishDraft.fulfilled, (state, action) => {
-        state.loading = false;
-        state.items = [action.payload, ...state.items];
+        state.draftStatus = 'succeeded';
+        // Новый показатель встаёт первым в плитку, не теряя порядка остальных.
+        const indicatorId = action.payload.indicatorId;
+        indicatorsAdapter.upsertOne(state, action.payload);
+        state.ids = [indicatorId, ...state.ids.filter((id) => id !== indicatorId)];
         state.draft = { ...emptyDraft, loaded: true };
       })
       .addCase(publishDraft.rejected, (state, action) => {
-        state.loading = false;
-        state.error = action.payload ?? 'Ошибка публикации';
+        state.draftStatus = 'failed';
+        state.draftError = action.payload ?? 'Ошибка публикации';
       })
       .addCase(removeIndicator.fulfilled, (state, action) => {
-        state.items = state.items.filter((item) => item.indicatorId !== action.payload);
-        state.feedItems = state.feedItems.filter((item) => item.indicatorId !== action.payload);
+        // Одна запись — значит удаление из плитки автоматически удаляет и из ленты.
+        const indicatorId = action.payload;
+        indicatorsAdapter.removeOne(state, indicatorId);
+        state.feedIds = state.feedIds.filter((feedId) => feedId !== indicatorId);
       })
       .addCase(removeIndicator.rejected, (state, action) => {
-        state.error = action.payload ?? 'Ошибка удаления';
+        state.listError = action.payload ?? 'Ошибка удаления';
       })
       .addCase(toggleIndicatorLike.fulfilled, (state, action) => {
+        // Лайк обновляет единственную запись, поэтому плитка и лента не расходятся.
         const { indicatorId, like } = action.payload;
-        // Один и тот же показатель хранится в двух списках (плитка и лента) —
-        // обновляем обе копии, иначе лента остаётся с прежним состоянием.
-        for (const list of [state.items, state.feedItems]) {
-          const indicator = list.find((item) => item.indicatorId === indicatorId);
-          if (!indicator) continue;
-          indicator.isLiked = like;
-          indicator.likesCount = Math.max(0, indicator.likesCount + (like ? 1 : -1));
-        }
+        const indicator = state.entities[indicatorId];
+        if (!indicator) return;
+        indicator.isLiked = like;
+        indicator.likesCount = Math.max(0, indicator.likesCount + (like ? 1 : -1));
       })
       .addCase(toggleIndicatorLike.rejected, (state, action) => {
-        state.error = action.payload ?? 'Ошибка лайка';
+        state.listError = action.payload ?? 'Ошибка лайка';
       });
   },
 });

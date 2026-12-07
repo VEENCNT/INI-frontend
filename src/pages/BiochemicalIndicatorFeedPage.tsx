@@ -8,14 +8,19 @@ import {
   setFeedIndex,
   toggleIndicatorLike,
 } from '../features/indicators/indicatorsSlice';
+import {
+  selectFeedIndex,
+  selectFeedItems,
+  selectFeedLoading,
+} from '../features/indicators/selectors';
 import BiochemicalIndicatorFeedCard from '../components/BiochemicalIndicatorFeedCard';
 import LoadingOverlay from '../components/LoadingOverlay';
 
 const BiochemicalIndicatorFeedPage: React.FC = () => {
   const dispatch = useAppDispatch();
-  const feedItems = useAppSelector((state) => state.indicators.feedItems);
-  const feedIndex = useAppSelector((state) => state.indicators.feedIndex);
-  const feedLoading = useAppSelector((state) => state.indicators.feedLoading);
+  const feedItems = useAppSelector(selectFeedItems);
+  const feedIndex = useAppSelector(selectFeedIndex);
+  const feedLoading = useAppSelector(selectFeedLoading);
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
 
   const [expandedId, setExpandedId] = useState<number | null>(null);

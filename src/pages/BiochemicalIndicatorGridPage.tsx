@@ -6,15 +6,20 @@ import {
   setFilterValue,
   toggleIndicatorLike,
 } from '../features/indicators/indicatorsSlice';
+import {
+  selectAllIndicators,
+  selectFilterValue,
+  selectListLoading,
+} from '../features/indicators/selectors';
 import BiochemicalIndicatorGridCard from '../components/BiochemicalIndicatorGridCard';
 import LoadingOverlay from '../components/LoadingOverlay';
 import { Card, Button, Form } from 'react-bootstrap';
 
 const BiochemicalIndicatorGridPage: React.FC = () => {
   const dispatch = useAppDispatch();
-  const indicators = useAppSelector((state) => state.indicators.items);
-  const loading = useAppSelector((state) => state.indicators.loading);
-  const filterValue = useAppSelector((state) => state.indicators.filterValue);
+  const indicators = useAppSelector(selectAllIndicators);
+  const loading = useAppSelector(selectListLoading);
+  const filterValue = useAppSelector(selectFilterValue);
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
 
   const [sliderValue, setSliderValue] = useState<number>(filterValue ?? 5000);

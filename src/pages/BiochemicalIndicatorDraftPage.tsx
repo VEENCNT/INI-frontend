@@ -3,15 +3,20 @@ import { Form, Button, Container, Alert } from 'react-bootstrap';
 import { useNavigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../app/hooks';
 import { createDraft, fetchDraft, publishDraft } from '../features/indicators/indicatorsSlice';
+import {
+  selectDraft,
+  selectDraftError,
+  selectDraftLoading,
+} from '../features/indicators/selectors';
 import { resolveMediaUrl } from '../utils/media';
 import LoadingOverlay from '../components/LoadingOverlay';
 
 const BiochemicalIndicatorDraftPage: React.FC = () => {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
-  const draft = useAppSelector((state) => state.indicators.draft);
-  const loading = useAppSelector((state) => state.indicators.loading);
-  const error = useAppSelector((state) => state.indicators.error);
+  const draft = useAppSelector(selectDraft);
+  const loading = useAppSelector(selectDraftLoading);
+  const error = useAppSelector(selectDraftError);
 
   // Локальные поля инициализируются данными черновика: при возврате на страницу
   // черновик уже может быть загружен в Redux
