@@ -5,6 +5,7 @@ import { HashRouter as Router, Routes, Route } from 'react-router-dom';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import './App.css';
 
+import { ROUTES } from './routes';
 import Header from './components/Header';
 import Navigation from './components/Navigation';
 import BiochemicalIndicatorFeedPage from './pages/BiochemicalIndicatorFeedPage';
@@ -20,11 +21,11 @@ const App: React.FC = () => {
 
         <main className="app-content">
           <Routes>
-            <Route path="/" element={<BiochemicalIndicatorFeedPage />} />
-            <Route path="/biochemical-indicator/feed" element={<BiochemicalIndicatorFeedPage />} />
-            <Route path="/biochemical-indicator/grid" element={<BiochemicalIndicatorGridPage />} />
-            <Route path="/biochemical-indicator/draft" element={<BiochemicalIndicatorDraftPage />} />
-            <Route path="/user/login" element={<UserLoginPage />} />
+            <Route path={ROUTES.root} element={<BiochemicalIndicatorFeedPage />} />
+            <Route path={ROUTES.feed} element={<BiochemicalIndicatorFeedPage />} />
+            <Route path={ROUTES.grid} element={<BiochemicalIndicatorGridPage />} />
+            <Route path={ROUTES.draft} element={<BiochemicalIndicatorDraftPage />} />
+            <Route path={ROUTES.login} element={<UserLoginPage />} />
           </Routes>
         </main>
 

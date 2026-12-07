@@ -67,8 +67,6 @@ body {
 .text-purple { color: #4E2B8C !important; }
 .text-black {color: black !important; }
 .bg-light-purple { background-color: #f4f0fc !important; }
-.btn-purple { background-color: #533293 !important; color: white !important; border: none; }
-.btn-purple:hover { background-color: #422578 !important; }
 .btn-outline-purple { color: #533293 !important; border-color: #533293 !important; background: transparent; }
 .btn-outline-purple:hover { background-color: #533293 !important; color: white !important; }
 
@@ -153,16 +151,6 @@ body {
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
-}
-
-.action-btn {
-  width: 48px;
-  height: 48px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding: 0;
-  border-radius: 16px;
 }
 
 .text-shadow { text-shadow: 0 1px 3px rgba(0,0,0,0.8); }
@@ -434,12 +422,6 @@ body {
   height: 24px;
 }
 
-.nav-label {
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1;
-}
-
 .expand-btn {
   background: none;
   border: none;
@@ -477,6 +459,7 @@ body {
   display: flex;
   justify-content: center;
   align-items: center;
+  padding: 0;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
   transition: transform 0.1s ease;
 }
@@ -504,6 +487,7 @@ body {
 .nav-label {
   font-size: 12px;
   font-weight: 600;
+  line-height: 1;
 }
 
 .nav-icon { display: flex; justify-content: center; }

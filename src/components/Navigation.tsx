@@ -1,10 +1,11 @@
-﻿import React from 'react';
+import React from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../app/hooks';
 import { clearCredentials } from '../features/auth/authSlice';
 import { fetchIndicators, resetFilter } from '../features/indicators/indicatorsSlice';
 import { logoutRequest } from '../api/authApi';
 import { assetUrl } from '../utils/asset';
+import { ROUTES } from '../routes';
 
 const Navigation: React.FC = () => {
   const location = useLocation();
@@ -22,14 +23,14 @@ const Navigation: React.FC = () => {
     dispatch(clearCredentials());
     dispatch(resetFilter());
     dispatch(fetchIndicators({}));
-    navigate('/biochemical-indicator/feed');
+    navigate(ROUTES.feed);
   };
 
   return (
     <div className="bottom-navbar">
       <Link
-        to="/biochemical-indicator/feed"
-        className={`nav-item ${location.pathname === '/biochemical-indicator/feed' || location.pathname === '/' ? 'active' : ''}`}
+        to={ROUTES.feed}
+        className={`nav-item ${location.pathname === ROUTES.feed || location.pathname === ROUTES.root ? 'active' : ''}`}
       >
         <div className="nav-icon-wrapper">
           <img src={assetUrl('images/feed.svg')} alt="Лента" className="nav-icon-img" />
@@ -39,8 +40,8 @@ const Navigation: React.FC = () => {
 
       {isAuthenticated ? (
         <Link
-          to="/biochemical-indicator/draft"
-          className={`nav-item ${location.pathname === '/biochemical-indicator/draft' ? 'active' : ''}`}
+          to={ROUTES.draft}
+          className={`nav-item ${location.pathname === ROUTES.draft ? 'active' : ''}`}
         >
           <div className="nav-icon-wrapper">
             <img src={assetUrl('images/add.svg')} alt="Добавить" className="nav-icon-img" />
@@ -56,7 +57,7 @@ const Navigation: React.FC = () => {
         </div>
       )}
 
-      <Link to="/biochemical-indicator/grid" className={`nav-item ${location.pathname === '/biochemical-indicator/grid' ? 'active' : ''}`}>
+      <Link to={ROUTES.grid} className={`nav-item ${location.pathname === ROUTES.grid ? 'active' : ''}`}>
         <div className="nav-icon-wrapper">
           <img src={assetUrl('images/grid.svg')} alt="Плитка" className="nav-icon-img" />
         </div>
@@ -71,7 +72,7 @@ const Navigation: React.FC = () => {
           <span className="nav-label">Выход</span>
         </div>
       ) : (
-        <Link to="/user/login" className={`nav-item ${location.pathname === '/user/login' ? 'active' : ''}`}>
+        <Link to={ROUTES.login} className={`nav-item ${location.pathname === ROUTES.login ? 'active' : ''}`}>
           <div className="nav-icon-wrapper">
             <img src={assetUrl('images/login.svg')} alt="Вход" className="nav-icon-img" />
           </div>
@@ -83,5 +84,3 @@ const Navigation: React.FC = () => {
 };
 
 export default Navigation;
-
-

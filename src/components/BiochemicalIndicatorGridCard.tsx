@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import type { BiochemicalIndicator } from '../types';
 import { resolveMediaUrl } from '../utils/media';
 import { assetUrl } from '../utils/asset';
+import { ROUTES } from '../routes';
 
 interface BiochemicalIndicatorGridCardProps {
   indicator: BiochemicalIndicator;
@@ -63,7 +64,7 @@ const BiochemicalIndicatorGridCard: React.FC<BiochemicalIndicatorGridCardProps> 
             <Button
               variant="purple"
               className="btn-small flex-grow-1"
-              onClick={() => navigate(`/biochemical-indicator/feed?indicatorId=${indicator.indicatorId}`)}
+              onClick={() => navigate(`${ROUTES.feed}?indicatorId=${indicator.indicatorId}`)}
             >
               Подробнее
             </Button>

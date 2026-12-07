@@ -5,6 +5,7 @@ import { useAppDispatch, useAppSelector } from '../app/hooks';
 import { setCredentials, setError, setLoading } from '../features/auth/authSlice';
 import { loginRequest } from '../api/authApi';
 import { isMockMode } from '../api/mockApi';
+import { ROUTES } from '../routes';
 import LoadingOverlay from '../components/LoadingOverlay';
 
 const UserLoginPage: React.FC = () => {
@@ -24,7 +25,7 @@ const UserLoginPage: React.FC = () => {
     try {
       const response = await loginRequest(login, password);
       dispatch(setCredentials({ user: response.user, token: response.token }));
-      navigate('/biochemical-indicator/grid');
+      navigate(ROUTES.grid);
     } catch {
       dispatch(setError('Неверный логин или пароль'));
     } finally {

@@ -9,7 +9,11 @@ import {
   selectDraftLoading,
 } from '../features/indicators/selectors';
 import { resolveMediaUrl } from '../utils/media';
+import { ROUTES } from '../routes';
 import LoadingOverlay from '../components/LoadingOverlay';
+import MediaPicker from '../components/MediaPicker';
+
+type MediaKind = 'image' | 'video';
 
 const BiochemicalIndicatorDraftPage: React.FC = () => {
   const dispatch = useAppDispatch();
@@ -33,8 +37,9 @@ const BiochemicalIndicatorDraftPage: React.FC = () => {
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [videoPreview, setVideoPreview] = useState<string | null>(null);
 
-  const imageInputRef = useRef<HTMLInputElement>(null);
-  const videoInputRef = useRef<HTMLInputElement>(null);
+  // Blob-URL превью живут до конца сеанса, поэтому следим, чтобы при повторном
+  // выборе файла предыдущий URL освобождался, а не копился в памяти.
+  const previewUrlsRef = useRef<Partial<Record<MediaKind, string>>>({});
 
   // Вид страницы зависит от того, создан ли черновик у текущего пользователя
   useEffect(() => {
@@ -56,17 +61,20 @@ const BiochemicalIndicatorDraftPage: React.FC = () => {
     }
   }
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>, type: 'image' | 'video') => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const url = URL.createObjectURL(file);
-      if (type === 'image') {
-        setImageFile(file);
-        setImagePreview(url);
-      } else {
-        setVideoFile(file);
-        setVideoPreview(url);
-      }
+  const handleMediaSelect = (kind: MediaKind, file: File) => {
+    const url = URL.createObjectURL(file);
+    const previousUrl = previewUrlsRef.current[kind];
+    if (previousUrl) {
+      URL.revokeObjectURL(previousUrl);
+    }
+    previewUrlsRef.current[kind] = url;
+
+    if (kind === 'image') {
+      setImageFile(file);
+      setImagePreview(url);
+    } else {
+      setVideoFile(file);
+      setVideoPreview(url);
     }
   };
 
@@ -97,7 +105,7 @@ const BiochemicalIndicatorDraftPage: React.FC = () => {
       }),
     );
     if (publishDraft.fulfilled.match(resultAction)) {
-      navigate('/biochemical-indicator/grid');
+      navigate(ROUTES.grid);
     }
   };
 
@@ -118,47 +126,24 @@ const BiochemicalIndicatorDraftPage: React.FC = () => {
       <Form onSubmit={isDraftCreated ? handlePublish : handleNext}>
         <p className="section-title text-purple mb-3">Медиа</p>
 
-        <Form.Group className="mb-3">
-          <Form.Label className="fw-bold">Изображение</Form.Label>
-          <div className="media-box border rounded text-center d-flex justify-content-center align-items-center mb-2">
-            {imageSrc ? (
-              <img src={imageSrc} alt="Превью" />
-            ) : (
-              <span className="text-muted">Изображение не загружено</span>
-            )}
-          </div>
-          <Form.Control
-            ref={imageInputRef}
-            type="file"
-            accept="image/*"
-            className="d-none"
-            onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleFileChange(e, 'image')}
-          />
-          <Button variant="purple" className="w-100 draft-btn" onClick={() => imageInputRef.current?.click()}>
-            Загрузить ↓
-          </Button>
-        </Form.Group>
+        <MediaPicker
+          kind="image"
+          label="Изображение"
+          accept="image/*"
+          alt="Превью"
+          placeholder="Изображение не загружено"
+          previewUrl={imageSrc}
+          onSelect={(file) => handleMediaSelect('image', file)}
+        />
 
-        <Form.Group className="mb-3">
-          <Form.Label className="fw-bold">Видео</Form.Label>
-          <div className="media-box border rounded text-center d-flex justify-content-center align-items-center mb-2">
-            {videoSrc ? (
-              <video src={videoSrc} controls autoPlay loop muted playsInline />
-            ) : (
-              <span className="text-muted">Видео не загружено</span>
-            )}
-          </div>
-          <Form.Control
-            ref={videoInputRef}
-            type="file"
-            accept="video/*"
-            className="d-none"
-            onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleFileChange(e, 'video')}
-          />
-          <Button variant="purple" className="w-100 draft-btn" onClick={() => videoInputRef.current?.click()}>
-            Загрузить ↓
-          </Button>
-        </Form.Group>
+        <MediaPicker
+          kind="video"
+          label="Видео"
+          accept="video/*"
+          placeholder="Видео не загружено"
+          previewUrl={videoSrc}
+          onSelect={(file) => handleMediaSelect('video', file)}
+        />
 
         <p className="section-title text-purple mb-3">Заголовки</p>
 

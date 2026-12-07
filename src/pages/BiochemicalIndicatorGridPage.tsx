@@ -12,8 +12,9 @@ import {
   selectListLoading,
 } from '../features/indicators/selectors';
 import BiochemicalIndicatorGridCard from '../components/BiochemicalIndicatorGridCard';
+import IndicatorFilterCard from '../components/IndicatorFilterCard';
 import LoadingOverlay from '../components/LoadingOverlay';
-import { Card, Button, Form } from 'react-bootstrap';
+import { Button } from 'react-bootstrap';
 
 const BiochemicalIndicatorGridPage: React.FC = () => {
   const dispatch = useAppDispatch();
@@ -39,21 +40,7 @@ const BiochemicalIndicatorGridPage: React.FC = () => {
       {loading && <LoadingOverlay />}
       <h1 className="page-title mb-3">Биохимические показатели</h1>
 
-      <Card className="search-card mb-3 shadow-none">
-        <Card.Body className="p-3">
-          <div className="search-title mb-3 text-purple">Количество вещества в крови, ед.</div>
-          <div className="slider-container">
-            <span className="slider-label">0</span>
-            <Form.Range
-              min={0} max={5000} step={1} value={sliderValue}
-              onChange={(e) => setSliderValue(Number(e.target.value))}
-              className="custom-slider"
-            />
-            <span className="slider-label">5000</span>
-          </div>
-          <div className="slider-value text-center text-purple fw-bold mt-3 mb-0">Выбрано: {sliderValue} ед.</div>
-        </Card.Body>
-      </Card>
+      <IndicatorFilterCard value={sliderValue} onChange={setSliderValue} />
 
       <Button
         variant="purple"
