@@ -7,13 +7,24 @@
  */
 import { createSelector } from '@reduxjs/toolkit';
 import type { RootState } from '../../app/store';
-import type { FeedCard } from '../../types';
-import { indicatorsAdapter } from './indicatorsSlice';
+import type { BiochemicalIndicator } from '../../types';
 
-const entitySelectors = indicatorsAdapter.getSelectors<RootState>((state) => state.indicators);
-
-/** Все загруженные показатели в порядке плитки (только текущая страница). */
-export const selectAllIndicators = entitySelectors.selectAll;
+/**
+ * Показатели именно текущей страницы плитки.
+ *
+ * Нельзя брать adapter.selectAll: карточка ленты тоже кладётся в общий
+ * кэш entities и попадала бы в плитку. Порядок страницы хранится в `ids`.
+ */
+export const selectPageIndicators = createSelector(
+  [
+    (state: RootState) => state.indicators.entities,
+    (state: RootState) => state.indicators.pageIds,
+  ],
+  (entities, ids): BiochemicalIndicator[] =>
+    ids
+      .map((indicatorId) => entities[indicatorId])
+      .filter((indicator): indicator is BiochemicalIndicator => Boolean(indicator)),
+);
 
 export const selectFilterValue = (state: RootState) => state.indicators.filterValue;
 
@@ -25,9 +36,7 @@ export const selectPage = (state: RootState) => state.indicators.page;
 
 export const selectLimit = (state: RootState) => state.indicators.limit;
 
-export const selectTotal = (state: RootState) => state.indicators.total;
-
-export const selectTotalPages = (state: RootState) => state.indicators.totalPages;
+export const selectHasNext = (state: RootState) => state.indicators.hasNext;
 
 /** Время последнего запроса к API (демонстрация эффекта индексов). */
 export const selectLastTiming = (state: RootState) => state.indicators.lastTiming;
@@ -36,27 +45,10 @@ export const selectLastTiming = (state: RootState) => state.indicators.lastTimin
  * Текущая карточка ленты: данные общие с плиткой — здесь только выборка
  * по `feedCardId`, поэтому копий одного показателя больше нет.
  */
-export const selectFeedCard = createSelector(
-  [
-    (state: RootState) => state.indicators.entities,
-    (state: RootState) => state.indicators.feedCardId,
-    (state: RootState) => state.indicators.feedPosition,
-    (state: RootState) => state.indicators.feedTotal,
-    (state: RootState) => state.indicators.feedBatch,
-  ],
-  (entities, feedCardId, feedPosition, feedTotal, feedBatch): FeedCard | null => {
-    if (feedCardId === null) return null;
-    const indicator = entities[feedCardId];
-    if (!indicator) return null;
-    return { ...indicator, feedPosition, feedTotal, feedBatch };
-  },
-);
-
-export const selectFeedPosition = (state: RootState) => state.indicators.feedPosition;
-
-export const selectFeedTotal = (state: RootState) => state.indicators.feedTotal;
-
-export const selectFeedBatch = (state: RootState) => state.indicators.feedBatch;
+export const selectFeedCard = (state: RootState) => {
+  const feedCardId = state.indicators.feedCardId;
+  return feedCardId === null ? null : state.indicators.entities[feedCardId] ?? null;
+};
 
 export const selectFeedLoading = (state: RootState) => state.indicators.feedStatus === 'loading';
 

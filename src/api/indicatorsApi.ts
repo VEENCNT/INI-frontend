@@ -8,8 +8,9 @@
  * генератора: при следующей регенерации клиента меняется только этот файл.
  */
 import { biochemicalIndicatorApi } from './generated/client';
-import { toFeedCard, toPaginatedIndicators } from './dto';
-import type { FeedCard, IndicatorsQuery, PaginatedIndicators } from '../types';
+import { toIndicator } from './dto';
+import type { BiochemicalIndicatorResponseDto } from './generated/biochemicalIndicatorApi';
+import type { BiochemicalIndicator, IndicatorsQuery } from '../types';
 
 /** Размер страницы по умолчанию — как у бэкенда (DEFAULT_PAGE_SIZE). */
 export const DEFAULT_PAGE_SIZE = 20;
@@ -18,10 +19,14 @@ export const MAX_PAGE_SIZE = 100;
 /** Варианты размера страницы для выбора в интерфейсе. */
 export const PAGE_SIZE_OPTIONS = [20, 50, 100] as const;
 
-/** Одна страница плитки: GET /api/biochemical-indicators?page=&limit=&indicatorConcentration= */
+/**
+ * Одна страница плитки. Бэкенд возвращает просто массив карточек — без
+ * обёртки и метаданных пагинации, поэтому страница и limit остаются
+ * параметрами запроса.
+ */
 export async function fetchIndicatorsPage(
   query: IndicatorsQuery = {},
-): Promise<PaginatedIndicators> {
+): Promise<BiochemicalIndicator[]> {
   const response =
     await biochemicalIndicatorApi.api.biochemicalIndicatorControllerGetBiochemicalIndicatorsList({
       indicatorConcentration:
@@ -32,7 +37,10 @@ export async function fetchIndicatorsPage(
       limit: query.limit,
     });
 
-  return toPaginatedIndicators(response.data);
+  // Сгенерированный клиент ещё описывает старый ответ-обёртку, поэтому
+  // приводим фактический массив карточек к DTO-типу.
+  const cards = response.data as unknown as BiochemicalIndicatorResponseDto[];
+  return (Array.isArray(cards) ? cards : []).map(toIndicator);
 }
 
 /**
@@ -40,11 +48,11 @@ export async function fetchIndicatorsPage(
  * next=false — текущая карточка (при первом запросе лента формируется),
  * next=true — следующая; после 100-й карточки бэкенд сам формирует новую ленту.
  */
-export async function fetchFeedCard(next = false): Promise<FeedCard> {
+export async function fetchFeedCard(next = false): Promise<BiochemicalIndicator> {
   const response =
     await biochemicalIndicatorApi.api.biochemicalIndicatorControllerGetBiochemcialIndicatorFeed({
       next: next ? 'true' : undefined,
     });
 
-  return toFeedCard(response.data);
+  return toIndicator(response.data);
 }

@@ -1,10 +1,9 @@
 /**
  * Демонстрационные данные приложения.
  *
- * Раньше они лежали в двух местах — `src/data.tsx` (офлайн-fallback для гостя)
- * и в `./mockApi.ts` (стартовый набор демо-режима) — с разными наборами
- * показателей. Теперь оба набора описаны рядом, в одном модуле: дублирование
- * структуры убрано, а расхождение содержимого видно сразу.
+ * Один и тот же стартовый набор используется и в демо-режиме на GitHub Pages
+ * (`mockApi.ts`), и как офлайн-fallback для гостя, если бэкенд недоступен.
+ * Поэтому плитка и лента в этих режимах показывают одинаковые показатели.
  */
 import type { BiochemicalIndicator } from '../types';
 import { assetUrl } from '../utils/asset';
@@ -15,53 +14,8 @@ export interface MockIndicator extends BiochemicalIndicator {
 }
 
 /**
- * Офлайн-fallback для неавторизованного пользователя: показывается, если
- * реальный бэкенд недоступен (см. thunk'и в indicatorsSlice).
- */
-export const mockIndicators: BiochemicalIndicator[] = [
-  {
-    indicatorId: 1,
-    title: 'Крайне низкий альбумин',
-    description: 'Серьезный дефицит основного белка крови, может указывать на проблемы с печенью или почками.',
-    lowerReferenceLimit: 35,
-    upperReferenceLimit: 50,
-    likesCount: 3,
-    isLiked: false,
-    isOwner: false,
-  },
-  {
-    indicatorId: 2,
-    title: 'Высокий холестерин',
-    description: 'Повышенный уровень липидов, фактор риска сердечно-сосудистых заболеваний.',
-    lowerReferenceLimit: 3.0,
-    upperReferenceLimit: 5.2,
-    imageUrl: assetUrl('images/cholesterol.webp'),
-    videoUrl: assetUrl('videos/cholesterol.mp4'),
-    likesCount: 5,
-    isLiked: false,
-    isOwner: false,
-  },
-  {
-    indicatorId: 3,
-    title: 'Нормальный уровень лимфоцитов',
-    description: 'Показатель углеводного обмена в пределах нормы.',
-    lowerReferenceLimit: 2000,
-    upperReferenceLimit: 4800,
-    imageUrl: assetUrl('images/lymphocytes.webp'),
-    videoUrl: assetUrl('videos/lymphocytes.mp4'),
-    likesCount: 12,
-    isLiked: false,
-    isOwner: false,
-  },
-];
-
-/**
- * Стартовый набор демо-режима (?mock, GitHub Pages): с него начинается
- * состояние mock-бэкенда, если в localStorage ещё нет сохранённых данных.
- *
- * Набор должен быть больше 100 карточек: в демо-режиме лента, как и в Redis
- * на бэкенде, состоит из 100 случайных неповторяющихся показателей, а плитка
- * показывает пагинацию по большому списку.
+ * Единый стартовый набор: больше 100 карточек, чтобы работали пагинация
+ * и лента из 100 карточек — как в Redis на реальном бэкенде.
  */
 const MOCK_NAMES = [
   'Альбумин',
@@ -130,3 +84,9 @@ export function seedMockIndicators(): MockIndicator[] {
     };
   });
 }
+
+/**
+ * Офлайн-fallback: тот же стартовый набор, что и в демо-режиме.
+ * Используется, если реальный бэкенд недоступен.
+ */
+export const mockIndicators: BiochemicalIndicator[] = seedMockIndicators();

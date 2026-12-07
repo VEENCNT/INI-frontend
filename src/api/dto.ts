@@ -1,14 +1,5 @@
-import type {
-  BiochemicalIndicatorFeedResponseDto,
-  BiochemicalIndicatorResponseDto,
-  PaginatedBiochemicalIndicatorResponseDto,
-} from './generated/biochemicalIndicatorApi';
-import type {
-  BiochemicalIndicator,
-  BiochemicalIndicatorDraft,
-  FeedCard,
-  PaginatedIndicators,
-} from '../types';
+import type { BiochemicalIndicatorResponseDto } from './generated/biochemicalIndicatorApi';
+import type { BiochemicalIndicator, BiochemicalIndicatorDraft } from '../types';
 
 /** DTO сгенерированного клиента -> модель фронтенда */
 export function toIndicator(dto: BiochemicalIndicatorResponseDto): BiochemicalIndicator {
@@ -23,29 +14,6 @@ export function toIndicator(dto: BiochemicalIndicatorResponseDto): BiochemicalIn
     likesCount: dto.likesCount ?? 0,
     isLiked: Boolean(dto.isLiked),
     isOwner: Boolean(dto.isOwner),
-  };
-}
-
-/** DTO пагинированного списка -> модель фронтенда. */
-export function toPaginatedIndicators(
-  dto: PaginatedBiochemicalIndicatorResponseDto,
-): PaginatedIndicators {
-  return {
-    data: (dto.data ?? []).map(toIndicator),
-    total: Number(dto.total ?? 0),
-    page: Number(dto.page ?? 1),
-    limit: Number(dto.limit ?? 0),
-    totalPages: Number(dto.totalPages ?? 0),
-  };
-}
-
-/** DTO карточки ленты из Redis -> модель фронтенда (с порядковым номером). */
-export function toFeedCard(dto: BiochemicalIndicatorFeedResponseDto): FeedCard {
-  return {
-    ...toIndicator(dto),
-    feedPosition: Number(dto.feedPosition ?? 0),
-    feedTotal: Number(dto.feedTotal ?? 0),
-    feedBatch: Number(dto.feedBatch ?? 0),
   };
 }
 

@@ -8,15 +8,14 @@ import {
   toggleIndicatorLike,
 } from '../features/indicators/indicatorsSlice';
 import {
-  selectAllIndicators,
   selectFilterValue,
+  selectHasNext,
   selectLastTiming,
   selectLimit,
   selectListError,
   selectListLoading,
   selectPage,
-  selectTotal,
-  selectTotalPages,
+  selectPageIndicators,
 } from '../features/indicators/selectors';
 import BiochemicalIndicatorGridCard from '../components/BiochemicalIndicatorGridCard';
 import IndicatorFilterCard from '../components/IndicatorFilterCard';
@@ -30,22 +29,20 @@ import { Button, Form } from 'react-bootstrap';
 /**
  * Страница «Плитка»: пагинация + фильтрация по концентрации.
  *
- * В БД больше 100 000 показателей, поэтому бэкенд отдаёт страницы
- * { data, total, page, limit, totalPages }. Здесь показаны сами страницы,
- * размер страницы (до 100 — ограничение метода бэкенда) и время последнего
- * запроса для демонстрации работы индексов.
+ * Фронтенд использует из ответа списка только массив `data`; номер страницы
+ * и размер страницы задаются в запросе, а наличие следующей страницы
+ * определяется по длине полученной страницы.
  */
 const BiochemicalIndicatorGridPage: React.FC = () => {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
-  const indicators = useAppSelector(selectAllIndicators);
+  const indicators = useAppSelector(selectPageIndicators);
   const loading = useAppSelector(selectListLoading);
   const error = useAppSelector(selectListError);
   const filterValue = useAppSelector(selectFilterValue);
   const page = useAppSelector(selectPage);
   const limit = useAppSelector(selectLimit);
-  const total = useAppSelector(selectTotal);
-  const totalPages = useAppSelector(selectTotalPages);
+  const hasNext = useAppSelector(selectHasNext);
   const lastTiming = useAppSelector(selectLastTiming);
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
 
@@ -119,12 +116,8 @@ const BiochemicalIndicatorGridPage: React.FC = () => {
 
       <div className="list-summary d-flex justify-content-between align-items-center gap-2 mb-2">
         <div className="list-summary-text">
-          Найдено: <b>{total.toLocaleString('ru-RU')}</b>
-          {totalPages > 0 && (
-            <>
-              {' · '}страница <b>{page}</b> из {totalPages.toLocaleString('ru-RU')}
-            </>
-          )}
+          Найдено на странице: <b>{indicators.length}</b>
+          {' · '}страница <b>{page}</b>
           {filterValue !== null && (
             <div className="list-summary-filter">Фильтр: {filterValue} ед.</div>
           )}
@@ -163,16 +156,15 @@ const BiochemicalIndicatorGridPage: React.FC = () => {
         ))}
       </div>
 
-      {totalPages > 1 && (
-        <div className="pagination-row">
-          <Pagination
-            page={page}
-            totalPages={totalPages}
-            disabled={loading}
-            onChange={(nextPage) => loadPage(nextPage)}
-          />
-        </div>
-      )}
+      <div className="pagination-row">
+        <Pagination
+          page={page}
+          hasPrevious={page > 1}
+          hasNext={hasNext}
+          disabled={loading}
+          onChange={(nextPage) => loadPage(nextPage)}
+        />
+      </div>
 
       <div className="page-size-row d-flex align-items-center justify-content-end gap-2 mb-3">
         <span className="small text-muted">Карточек на странице:</span>

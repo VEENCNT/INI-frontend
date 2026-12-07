@@ -53,13 +53,17 @@ describe('страница «Плитка»', () => {
     expect(screen.getByText('Показатель 1')).toBeInTheDocument();
   });
 
-  it('показывает общее количество и страницу', async () => {
+  it('показывает число записей на текущей странице и номер страницы', async () => {
     backend.indicators = Array.from({ length: 45 }, (_, index) => makeIndicator(index + 1));
 
     await renderGrid();
 
-    expect(screen.getByText(/Найдено:/)).toHaveTextContent('Найдено: 45');
-    expect(screen.getByText(/Найдено:/)).toHaveTextContent('страница 1 из 3');
+    const summary = screen.getByText(/Найдено на странице:/);
+    expect(summary).toHaveTextContent('Найдено на странице: 20');
+    expect(summary).toHaveTextContent('страница 1');
+    // Общее количество записей и общее число страниц на странице не выводятся.
+    expect(summary).not.toHaveTextContent('45');
+    expect(screen.queryByText(/из 3/)).toBeNull();
   });
 
   it('гостю не показывает лайки и удаление', async () => {
@@ -113,18 +117,29 @@ describe('страница «Плитка»', () => {
     expect(backend.requests.at(-1)?.params).toBe('indicatorConcentration=35&page=1&limit=20');
   });
 
-  it('переходит на следующую страницу по кнопке пагинации', async () => {
+  it('переходит вперёд и назад по кнопкам пагинации', async () => {
+    const user = userEvent.setup();
     backend.indicators = Array.from({ length: 25 }, (_, index) => makeIndicator(index + 1));
     await renderGrid();
     expect(cards()).toHaveLength(20);
+    expect(screen.getByText('Страница 1')).toBeInTheDocument();
 
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Страница 2' }));
+    await user.click(screen.getByRole('button', { name: 'Следующая страница' }));
 
     await waitFor(() => {
       expect(cards()).toHaveLength(5);
     });
     expect(screen.getByText('Показатель 21')).toBeInTheDocument();
+    expect(screen.getByText('Страница 2')).toBeInTheDocument();
     expect(backend.requests.at(-1)?.params).toBe('page=2&limit=20');
+
+    await user.click(screen.getByRole('button', { name: 'Предыдущая страница' }));
+
+    await waitFor(() => {
+      expect(cards()).toHaveLength(20);
+    });
+    expect(screen.getByText('Страница 1')).toBeInTheDocument();
+    expect(backend.requests.at(-1)?.params).toBe('page=1&limit=20');
   });
 
   it('меняет размер страницы и запрашивает сервер с новым limit', async () => {

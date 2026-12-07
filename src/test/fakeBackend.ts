@@ -274,13 +274,7 @@ export class FakeBackend {
         : 20;
       const start = (page - 1) * limit;
 
-      return this.respond(config, {
-        data: filtered.slice(start, start + limit).map(toDto),
-        total: filtered.length,
-        page,
-        limit,
-        totalPages: Math.ceil(filtered.length / limit),
-      });
+      return this.respond(config, filtered.slice(start, start + limit).map(toDto));
     }
 
     if (path === '/api/biochemical-indicators/feed' && method === 'GET') {

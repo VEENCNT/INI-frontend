@@ -11,18 +11,17 @@ import type {
   BiochemicalIndicatorFilter,
   DraftMediaForm,
   DraftPublishForm,
-  FeedCard,
   IndicatorsQuery,
-  PaginatedIndicators,
   QueryTiming,
 } from '../../types';
-import { mockIndicators } from '../../api/mockData';
+import { MOCK_FEED_SIZE, mockIndicators } from '../../api/mockData';
 import {
   DEFAULT_PAGE_SIZE,
   fetchFeedCard,
   fetchIndicatorsPage,
 } from '../../api/indicatorsApi';
 import { biochemicalIndicatorApi } from '../../api/generated/client';
+import type { BiochemicalIndicatorResponseDto } from '../../api/generated/biochemicalIndicatorApi';
 import { toDraft, toIndicator } from '../../api/dto';
 import type { RootState } from '../../app/store';
 
@@ -66,24 +65,20 @@ export const indicatorsAdapter = createEntityAdapter<BiochemicalIndicator, numbe
 });
 
 interface IndicatorsState extends EntityState<BiochemicalIndicator, number> {
-  /** Порядок плитки: данные берутся из entities, здесь только id текущей страницы. */
-  ids: number[];
+  /** Порядок плитки: id текущей страницы (adapter ids хранит весь кэш). */
+  pageIds: number[];
   /** Текущий фильтр по концентрации (null — без фильтра). */
   filterValue: number | null;
-  /** Пагинация плитки: параметры последнего ответа бэкенда. */
+  /** Пагинация плитки: параметры запроса и наличие следующей страницы. */
   page: number;
   limit: number;
-  total: number;
-  totalPages: number;
+  hasNext: boolean;
   listStatus: RequestStatus;
   listError: string | null;
   /** Время последнего реального запроса плитки (для демонстрации индексов). */
   lastTiming: QueryTiming | null;
-  /** Лента: текущая карточка и её порядковый номер в наборе из Redis. */
+  /** Лента: текущая карточка из Redis. */
   feedCardId: number | null;
-  feedPosition: number;
-  feedTotal: number;
-  feedBatch: number;
   feedStatus: RequestStatus;
   feedError: string | null;
   draftStatus: RequestStatus;
@@ -93,18 +88,15 @@ interface IndicatorsState extends EntityState<BiochemicalIndicator, number> {
 
 const initialState: IndicatorsState = {
   ...indicatorsAdapter.getInitialState(),
+  pageIds: [],
   filterValue: null,
   page: 1,
   limit: DEFAULT_PAGE_SIZE,
-  total: 0,
-  totalPages: 0,
+  hasNext: false,
   listStatus: 'idle',
   listError: null,
   lastTiming: null,
   feedCardId: null,
-  feedPosition: 0,
-  feedTotal: 0,
-  feedBatch: 0,
   feedStatus: 'idle',
   feedError: null,
   draftStatus: 'idle',
@@ -161,28 +153,24 @@ function applyMockFilter(
 
 /**
  * Офлайн-страница из демонстрационных данных.
- * Повторяет контракт бэкенда: total/totalPages считаются по всему отфильтрованному
- * набору, page не «зажимается» молча — несуществующая страница вернёт пустой data.
+ * Возвращает только карточки страницы и признак наличия следующей страницы.
  */
 function buildMockPage(
   filter: BiochemicalIndicatorFilter,
   page: number,
   limit: number,
-): PaginatedIndicators {
+): { items: BiochemicalIndicator[]; hasNext: boolean } {
   const filtered = applyMockFilter(mockIndicators, filter);
-  const total = filtered.length;
   const start = (page - 1) * limit;
-  return {
-    data: filtered.slice(start, start + limit),
-    total,
-    page,
-    limit,
-    totalPages: Math.ceil(total / limit),
-  };
+  const items = filtered.slice(start, start + limit);
+  return { items, hasNext: start + items.length < filtered.length };
 }
 
 export interface FetchIndicatorsResult {
-  page: PaginatedIndicators;
+  items: BiochemicalIndicator[];
+  page: number;
+  limit: number;
+  hasNext: boolean;
   durationMs: number;
   /** 'server' — ответил бэкенд, 'mock' — гость без связи видит демо-данные. */
   source: 'server' | 'mock';
@@ -201,21 +189,32 @@ export const fetchIndicators = createAsyncThunk<
   const started = nowMs();
 
   try {
-    const result = await fetchIndicatorsPage({
+    const items = await fetchIndicatorsPage({
       indicatorConcentration: query.indicatorConcentration,
       page,
       limit,
     });
     return {
-      page: result,
+      items,
+      page,
+      limit,
+      hasNext: items.length === limit,
       durationMs: round1(measuredDurationMs(started)),
       source: 'server',
       indicatorConcentration,
     };
   } catch {
     if (!isAuthenticated) {
+      const mockPage = buildMockPage(
+        { indicatorConcentration: query.indicatorConcentration },
+        page,
+        limit,
+      );
       return {
-        page: buildMockPage({ indicatorConcentration: query.indicatorConcentration }, page, limit),
+        items: mockPage.items,
+        page,
+        limit,
+        hasNext: mockPage.hasNext,
         durationMs: round1(measuredDurationMs(started)),
         source: 'mock',
         indicatorConcentration,
@@ -227,7 +226,7 @@ export const fetchIndicators = createAsyncThunk<
 
 /** Первая карточка ленты: бэкенд формирует набор из 100 карточек в Redis. */
 export const fetchFeedFirst = createAsyncThunk<
-  FeedCard | null,
+  BiochemicalIndicator | null,
   void,
   { state: RootState; rejectValue: string }
 >('indicators/fetchFeedFirst', async (_, { getState, rejectWithValue }) => {
@@ -244,7 +243,7 @@ export const fetchFeedFirst = createAsyncThunk<
 
 /** Следующая карточка ленты; после 100-й бэкенд формирует новую ленту. */
 export const fetchFeedNext = createAsyncThunk<
-  FeedCard | null,
+  BiochemicalIndicator | null,
   void,
   { state: RootState; rejectValue: string }
 >('indicators/fetchFeedNext', async (_, { getState, rejectWithValue }) => {
@@ -300,15 +299,14 @@ export const publishDraft = createAsyncThunk<
   { rejectValue: string }
 >('indicators/publishDraft', async (form, { rejectWithValue }) => {
   try {
-    await biochemicalIndicatorApi.api.biochemicalIndicatorControllerPublishBiochemicalIndicator(form);
     const response =
-      await biochemicalIndicatorApi.api.biochemicalIndicatorControllerGetBiochemicalIndicatorsList({
-        page: 1,
-        limit: 1,
-      });
-    const dto = response.data.data[0];
+      await biochemicalIndicatorApi.api.biochemicalIndicatorControllerPublishBiochemicalIndicator(
+        form,
+      );
+    // Бэкенд возвращает опубликованный показатель в теле ответа.
+    const dto = response.data as unknown as BiochemicalIndicatorResponseDto;
     if (!dto) {
-      return rejectWithValue('Показатель опубликован, но не найден в списке');
+      return rejectWithValue('Показатель опубликован, но сервер не вернул данные');
     }
     return toIndicator(dto);
   } catch {
@@ -376,39 +374,36 @@ function draftFromResponse(draft: BiochemicalIndicatorDraft): DraftState {
   };
 }
 
-/** Записать карточку ленты в состояние (общая часть first/next/skip). */
-function applyFeedCard(state: IndicatorsState, card: FeedCard) {
+/** Записать карточку ленты в состояние (общая часть first/next). */
+function applyFeedCard(state: IndicatorsState, card: BiochemicalIndicator) {
   indicatorsAdapter.upsertOne(state, card);
   state.feedCardId = card.indicatorId;
-  state.feedPosition = card.feedPosition;
-  state.feedTotal = card.feedTotal;
-  state.feedBatch = card.feedBatch;
   state.feedStatus = 'succeeded';
   state.feedError = null;
 }
 
 /**
  * Гостевой офлайн-режим: листаем демо-набор по кругу.
- * Возвращает позицию/ленту так же, как бэкенд, и добавляет запись в entities.
  */
 function applyMockFeed(state: IndicatorsState, direction: 'first' | 'next') {
-  if (mockIndicators.length === 0) {
+  // Стартовая лента совпадает с первым набором демо-режима: те же 100 карточек
+  // из общего демонстрационного набора, поэтому офлайн и GitHub Pages не расходятся.
+  const mockFeed = mockIndicators.slice(0, MOCK_FEED_SIZE);
+  if (mockFeed.length === 0) {
     state.feedStatus = 'succeeded';
     return;
   }
-  indicatorsAdapter.upsertMany(state, mockIndicators);
+  indicatorsAdapter.upsertMany(state, mockFeed);
 
-  let batch = direction === 'first' ? 1 : state.feedBatch || 1;
-  let position = direction === 'first' ? 1 : state.feedPosition + 1;
-  if (position > mockIndicators.length) {
-    position = 1;
-    batch += 1;
+  let index = 0;
+  if (direction === 'next') {
+    const currentIndex = mockFeed.findIndex(
+      (indicator) => indicator.indicatorId === state.feedCardId,
+    );
+    index = currentIndex >= 0 ? (currentIndex + 1) % mockFeed.length : 0;
   }
 
-  state.feedCardId = mockIndicators[position - 1].indicatorId;
-  state.feedPosition = position;
-  state.feedTotal = mockIndicators.length;
-  state.feedBatch = batch;
+  state.feedCardId = mockFeed[index].indicatorId;
   state.feedStatus = 'succeeded';
   state.feedError = null;
 }
@@ -426,9 +421,6 @@ const indicatorsSlice = createSlice({
     /** Сброс набора из Redis (например, после смены пользователя). */
     resetFeed(state) {
       state.feedCardId = null;
-      state.feedPosition = 0;
-      state.feedTotal = 0;
-      state.feedBatch = 0;
       state.feedStatus = 'idle';
       state.feedError = null;
     },
@@ -444,20 +436,18 @@ const indicatorsSlice = createSlice({
         // Только upsert, без setAll: сущности общие с лентой, и загрузка
         // отфильтрованного списка не должна удалять показатели, на которые
         // лента ещё ссылается (иначе её записи «исчезают» при фильтрации).
-        indicatorsAdapter.upsertMany(state, action.payload.page.data);
-        state.ids = action.payload.page.data.map((indicator) => indicator.indicatorId);
-        state.page = action.payload.page.page;
-        state.limit = action.payload.page.limit;
-        state.total = action.payload.page.total;
-        state.totalPages = action.payload.page.totalPages;
+        indicatorsAdapter.upsertMany(state, action.payload.items);
+        state.pageIds = action.payload.items.map((indicator) => indicator.indicatorId);
+        state.page = action.payload.page;
+        state.limit = action.payload.limit;
+        state.hasNext = action.payload.hasNext;
         if (action.payload.source === 'server') {
           state.lastTiming = {
             durationMs: action.payload.durationMs,
             at: new Date().toISOString(),
-            page: action.payload.page.page,
-            limit: action.payload.page.limit,
+            page: action.payload.page,
+            limit: action.payload.limit,
             indicatorConcentration: action.payload.indicatorConcentration,
-            total: action.payload.page.total,
           };
         }
       })
@@ -530,13 +520,8 @@ const indicatorsSlice = createSlice({
         const indicatorId = action.payload.indicatorId;
         indicatorsAdapter.upsertOne(state, action.payload);
         if (state.page === 1) {
-          state.ids = [indicatorId, ...state.ids.filter((id) => id !== indicatorId)];
+          state.pageIds = [indicatorId, ...state.pageIds.filter((id) => id !== indicatorId)];
         }
-        state.total += 1;
-        state.totalPages = Math.max(
-          1,
-          Math.ceil(state.total / (state.limit || DEFAULT_PAGE_SIZE)),
-        );
         state.draft = { ...emptyDraft, loaded: true };
       })
       .addCase(publishDraft.rejected, (state, action) => {
@@ -547,9 +532,7 @@ const indicatorsSlice = createSlice({
         // Одна запись — значит удаление из плитки автоматически удаляет и из ленты.
         const indicatorId = action.payload;
         indicatorsAdapter.removeOne(state, indicatorId);
-        state.ids = state.ids.filter((id) => id !== indicatorId);
-        state.total = Math.max(0, state.total - 1);
-        state.totalPages = Math.ceil(state.total / (state.limit || DEFAULT_PAGE_SIZE));
+        state.pageIds = state.pageIds.filter((id) => id !== indicatorId);
         if (state.feedCardId === indicatorId) {
           // Текущая карточка ленты удалена — страница ленты запросит новую.
           state.feedCardId = null;

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../app/hooks';
 import {
@@ -7,12 +7,9 @@ import {
   toggleIndicatorLike,
 } from '../features/indicators/indicatorsSlice';
 import {
-  selectFeedBatch,
   selectFeedCard,
   selectFeedError,
   selectFeedLoading,
-  selectFeedPosition,
-  selectFeedTotal,
 } from '../features/indicators/selectors';
 import BiochemicalIndicatorFeedCard from '../components/BiochemicalIndicatorFeedCard';
 import LoadingOverlay from '../components/LoadingOverlay';
@@ -34,9 +31,6 @@ const BiochemicalIndicatorFeedPage: React.FC = () => {
   const [searchParams] = useSearchParams();
 
   const card = useAppSelector(selectFeedCard);
-  const position = useAppSelector(selectFeedPosition);
-  const total = useAppSelector(selectFeedTotal);
-  const batch = useAppSelector(selectFeedBatch);
   const feedLoading = useAppSelector(selectFeedLoading);
   const feedError = useAppSelector(selectFeedError);
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
@@ -44,7 +38,6 @@ const BiochemicalIndicatorFeedPage: React.FC = () => {
   const [expandedId, setExpandedId] = useState<number | null>(null);
   // id показателя, чьё медиа уже готово к показу; при переключении сбрасывается
   const [mediaReadyId, setMediaReadyId] = useState<number | null>(null);
-  const [batchNotice, setBatchNotice] = useState<string | null>(null);
 
   const indicatorIdParam = searchParams.get('indicatorId');
   const requestedId = indicatorIdParam !== null ? Number(indicatorIdParam) : null;
@@ -72,18 +65,6 @@ const BiochemicalIndicatorFeedPage: React.FC = () => {
       dispatch(fetchFeedFirst());
     }
   }, [dispatch, currentIndicator, feedLoading, feedError]);
-
-  // После просмотра 100-й карточки бэкенд отдаёт первую карточку новой ленты.
-  const previousBatchRef = useRef(batch);
-  useEffect(() => {
-    if (previousBatchRef.current !== 0 && batch > previousBatchRef.current) {
-      setBatchNotice(`Сформирована новая лента №${batch}`);
-      const timer = setTimeout(() => setBatchNotice(null), 5000);
-      previousBatchRef.current = batch;
-      return () => clearTimeout(timer);
-    }
-    previousBatchRef.current = batch;
-  }, [batch]);
 
   const handleLike = (id: number) => {
     dispatch(toggleIndicatorLike(id));
@@ -119,17 +100,10 @@ const BiochemicalIndicatorFeedPage: React.FC = () => {
   }
 
   const isMediaReady = mediaReadyId === currentIndicator.indicatorId;
-  const progressPercent = total > 0 ? Math.round((position / total) * 100) : 0;
 
   return (
     <div className="feed-container" style={{ position: 'relative', height: '100%', overflow: 'hidden' }}>
       {(feedLoading || !isMediaReady) && <LoadingOverlay />}
-
-      <div className="feed-progress" aria-hidden="true">
-        <div className="feed-progress-bar" style={{ width: `${progressPercent}%` }} />
-      </div>
-
-      {batchNotice && <div className="feed-notice">{batchNotice}</div>}
 
       <BiochemicalIndicatorFeedCard
         key={currentIndicator.indicatorId}

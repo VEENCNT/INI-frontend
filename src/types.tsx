@@ -31,28 +31,6 @@ export interface IndicatorsQuery {
   limit?: number;
 }
 
-/**
- * Ответ GET /api/biochemical-indicators после перехода бэкенда на пагинацию:
- * вместо массива приходит объект с текущей страницей и общим количеством.
- */
-export interface PaginatedIndicators {
-  data: BiochemicalIndicator[];
-  total: number;
-  page: number;
-  limit: number;
-  totalPages: number;
-}
-
-/** Карточка ленты из Redis: показатель + его порядковый номер в текущей ленте. */
-export interface FeedCard extends BiochemicalIndicator {
-  /** Порядковый номер карточки в текущей ленте (1..feedTotal) */
-  feedPosition: number;
-  /** Сколько карточек в текущей ленте (100) */
-  feedTotal: number;
-  /** Номер ленты: после 100 карточек начинается следующая */
-  feedBatch: number;
-}
-
 /** Время одного запроса к API показателей (для демонстрации индексов). */
 export interface QueryTiming {
   /** Длительность запроса в миллисекундах (округлена до 0,1) */
@@ -62,7 +40,6 @@ export interface QueryTiming {
   page: number;
   limit: number;
   indicatorConcentration: number | null;
-  total: number;
 }
 
 /** Черновик показателя (контракт GET /api/biochemical-indicators/draft) */

@@ -14,17 +14,13 @@ import {
   toggleIndicatorLike,
 } from './indicatorsSlice';
 import {
-  selectAllIndicators,
+  selectPageIndicators,
   selectDraft,
-  selectFeedBatch,
   selectFeedCard,
-  selectFeedPosition,
-  selectFeedTotal,
+  selectHasNext,
   selectLastTiming,
   selectLimit,
   selectPage,
-  selectTotal,
-  selectTotalPages,
 } from './selectors';
 import type { BiochemicalIndicator } from '../../types';
 
@@ -32,7 +28,7 @@ let backend: FakeBackend;
 let store: TestStore;
 
 const ids = (items: BiochemicalIndicator[]) => items.map((item) => item.indicatorId);
-const listIds = () => ids(selectAllIndicators(store.getState()));
+const listIds = () => ids(selectPageIndicators(store.getState()));
 const feedCard = () => selectFeedCard(store.getState());
 const login = () => {
   store.dispatch(setCredentials({ user: { userId: 1, login: 'doctor' }, token: 'test-token' }));
@@ -49,7 +45,7 @@ afterEach(() => {
 });
 
 describe('загрузка плитки', () => {
-  it('загружает страницу и метаданные пагинации в порядке ответа сервера', async () => {
+  it('загружает страницу и параметры пагинации', async () => {
     backend.indicators = [makeIndicator(1), makeIndicator(2), makeIndicator(3)];
 
     await store.dispatch(fetchIndicators({}));
@@ -59,8 +55,7 @@ describe('загрузка плитки', () => {
     expect(state.listStatus).toBe('succeeded');
     expect(state.page).toBe(1);
     expect(state.limit).toBe(20);
-    expect(state.total).toBe(3);
-    expect(state.totalPages).toBe(1);
+    expect(state.hasNext).toBe(false);
   });
 
   it('передаёт page и limit в запрос и берёт данные текущей страницы', async () => {
@@ -73,8 +68,7 @@ describe('загрузка плитки', () => {
     expect(listIds()[0]).toBe(11);
     expect(selectPage(store.getState())).toBe(2);
     expect(selectLimit(store.getState())).toBe(10);
-    expect(selectTotal(store.getState())).toBe(25);
-    expect(selectTotalPages(store.getState())).toBe(3);
+    expect(selectHasNext(store.getState())).toBe(true);
   });
 
   it('передаёт концентрацию в запрос и показывает только подходящие показатели', async () => {
@@ -95,18 +89,19 @@ describe('загрузка плитки', () => {
     const action = await store.dispatch(fetchIndicators({}));
 
     expect(action.type).toBe(fetchIndicators.fulfilled.type);
-    expect(listIds()).toEqual(ids(mockIndicators));
-    expect(selectTotal(store.getState())).toBe(mockIndicators.length);
+    expect(listIds()).toEqual(ids(mockIndicators.slice(0, 20)));
+    expect(selectHasNext(store.getState())).toBe(true);
     // Время «запроса» к недоступному серверу не показываем как результат замера.
     expect(selectLastTiming(store.getState())).toBeNull();
   });
 
   it('демонстрационные данные тоже фильтруются по концентрации', async () => {
     backend.failRequests = true;
+    const concentration = mockIndicators[0].lowerReferenceLimit;
 
-    await store.dispatch(fetchIndicators({ indicatorConcentration: 4 }));
+    await store.dispatch(fetchIndicators({ indicatorConcentration: concentration }));
 
-    expect(listIds()).toEqual([2]);
+    expect(listIds()).toEqual([mockIndicators[0].indicatorId]);
   });
 
   it('авторизованному пользователю при недоступном сервере сообщает об ошибке', async () => {
@@ -133,7 +128,6 @@ describe('время запроса', () => {
     expect(timing?.page).toBe(1);
     expect(timing?.limit).toBe(50);
     expect(timing?.indicatorConcentration).toBe(15);
-    expect(timing?.total).toBe(2);
   });
 });
 
@@ -175,40 +169,32 @@ describe('фильтрация плитки не ломает ленту', () =>
 });
 
 describe('лента из Redis', () => {
-  it('начинается с первой карточки набора и хранит порядковый номер', async () => {
+  it('начинается с первой карточки набора и хранит номер ленты', async () => {
     backend.indicators = [makeIndicator(1), makeIndicator(2)];
 
     await store.dispatch(fetchFeedFirst());
 
     expect(feedCard()?.indicatorId).toBe(1);
-    expect(selectFeedPosition(store.getState())).toBe(1);
-    expect(selectFeedTotal(store.getState())).toBe(2);
-    expect(selectFeedBatch(store.getState())).toBe(1);
   });
 
-  it('«Дальше» двигает курсор, не дублируя карточки', async () => {
+  it('«Дальше» меняет карточку, не дублируя записи', async () => {
     backend.indicators = [makeIndicator(1), makeIndicator(2), makeIndicator(3)];
     await store.dispatch(fetchFeedFirst());
 
     await store.dispatch(fetchFeedNext());
     expect(feedCard()?.indicatorId).toBe(2);
-    expect(selectFeedPosition(store.getState())).toBe(2);
 
     await store.dispatch(fetchFeedNext());
     expect(feedCard()?.indicatorId).toBe(3);
-    expect(selectFeedPosition(store.getState())).toBe(3);
   });
 
   it('после последней карточки бэкенд формирует новую ленту', async () => {
     backend.indicators = [makeIndicator(1), makeIndicator(2)];
     await store.dispatch(fetchFeedFirst());
     await store.dispatch(fetchFeedNext());
-    expect(selectFeedPosition(store.getState())).toBe(2);
 
     await store.dispatch(fetchFeedNext());
 
-    expect(selectFeedBatch(store.getState())).toBe(2);
-    expect(selectFeedPosition(store.getState())).toBe(1);
     expect(feedCard()?.indicatorId).toBe(1);
   });
 
@@ -217,11 +203,9 @@ describe('лента из Redis', () => {
 
     await store.dispatch(fetchFeedFirst());
     expect(feedCard()?.indicatorId).toBe(mockIndicators[0].indicatorId);
-    expect(selectFeedTotal(store.getState())).toBe(mockIndicators.length);
 
     await store.dispatch(fetchFeedNext());
     expect(feedCard()?.indicatorId).toBe(mockIndicators[1].indicatorId);
-    expect(selectFeedPosition(store.getState())).toBe(2);
   });
 
   it('авторизованному пользователю при обрыве связи сообщает об ошибке', async () => {
@@ -253,7 +237,7 @@ describe('лайк', () => {
 
     await store.dispatch(toggleIndicatorLike(1));
 
-    const fromList = selectAllIndicators(store.getState())[0];
+    const fromList = selectPageIndicators(store.getState())[0];
     const fromFeed = feedCard();
     expect(fromList.likesCount).toBe(3);
     expect(fromList.isLiked).toBe(true);
@@ -261,7 +245,7 @@ describe('лайк', () => {
     expect(fromFeed?.isLiked).toBe(true);
 
     await store.dispatch(toggleIndicatorLike(1));
-    expect(selectAllIndicators(store.getState())[0].likesCount).toBe(2);
+    expect(selectPageIndicators(store.getState())[0].likesCount).toBe(2);
   });
 
   it('отклоняет лайк неизвестного показателя', async () => {
@@ -288,12 +272,10 @@ describe('удаление', () => {
     login();
     await store.dispatch(fetchIndicators({}));
     await store.dispatch(fetchFeedFirst());
-    expect(selectFeedTotal(store.getState())).toBe(2);
 
     await store.dispatch(removeIndicator(1));
 
     expect(listIds()).toEqual([2]);
-    expect(selectTotal(store.getState())).toBe(1);
     expect(feedCard()).toBeNull();
   });
 });
@@ -332,12 +314,12 @@ describe('черновик', () => {
       publishDraft({ description: 'Описание', lowerReferenceLimit: 11, upperReferenceLimit: 22 }),
     );
 
-    const list = selectAllIndicators(store.getState());
+    const list = selectPageIndicators(store.getState());
     expect(list[0].title).toBe('Опубликованный');
     expect(list[0].description).toBe('Описание');
     expect(list[0].isOwner).toBe(true);
     expect(list.map((item) => item.indicatorId)).toEqual([3, 1, 2]);
-    expect(selectTotal(store.getState())).toBe(3);
     expect(selectDraft(store.getState()).isCreated).toBe(false);
   });
 });
+

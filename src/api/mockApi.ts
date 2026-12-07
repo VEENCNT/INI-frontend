@@ -175,15 +175,21 @@ function shuffled<T>(items: T[]): T[] {
   return result;
 }
 
-function buildFeedIds(): number[] {
-  return shuffled(state.indicators.map((item) => item.indicatorId)).slice(0, MOCK_FEED_SIZE);
+/**
+ * Стартовый набор ленты совпадает с офлайн-fallback: первые 100 карточек
+ * общего демонстрационного набора в исходном порядке. Последующие наборы
+ * перемешиваются, как случайная лента в Redis.
+ */
+function buildFeedIds(shuffle: boolean): number[] {
+  const ids = state.indicators.map((item) => item.indicatorId);
+  return (shuffle ? shuffled(ids) : ids).slice(0, MOCK_FEED_SIZE);
 }
 
 function ensureFeed(): MockFeed | null {
   if (state.indicators.length === 0) return null;
   const owner = ownerKey();
   if (!feedState || feedState.owner !== owner || feedState.ids.length === 0) {
-    feedState = { owner, ids: buildFeedIds(), cursor: 0, batch: 1 };
+    feedState = { owner, ids: buildFeedIds(false), cursor: 0, batch: 1 };
   }
   return feedState;
 }
@@ -192,7 +198,7 @@ function advanceFeed(feed: MockFeed): void {
   feed.cursor += 1;
   if (feed.cursor >= feed.ids.length) {
     feed.batch += 1;
-    feed.ids = buildFeedIds();
+    feed.ids = buildFeedIds(true);
     feed.cursor = 0;
   }
 }
@@ -258,16 +264,13 @@ const mockAdapter: AxiosAdapter = async (config) => {
       : DEFAULT_PAGE_SIZE;
 
     const start = (page - 1) * limit;
-    return response(config, {
-      data: filtered
+    return response(
+      config,
+      filtered
         .slice(start, start + limit)
         .map(withViewer)
         .map(toDto),
-      total: filtered.length,
-      page,
-      limit,
-      totalPages: Math.ceil(filtered.length / limit),
-    });
+    );
   }
 
   // --- лента из «Redis» ---

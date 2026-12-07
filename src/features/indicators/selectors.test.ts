@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+﻿import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FakeBackend, makeIndicator } from '../../test/fakeBackend';
 import { createTestStore, type TestStore } from '../../test/testStore';
 import { setCredentials } from '../auth/authSlice';
@@ -10,19 +10,15 @@ import {
   setFilterValue,
 } from './indicatorsSlice';
 import {
-  selectAllIndicators,
+  selectPageIndicators,
   selectDraftLoading,
-  selectFeedBatch,
   selectFeedCard,
   selectFeedLoading,
-  selectFeedPosition,
-  selectFeedTotal,
+  selectHasNext,
   selectLastTiming,
   selectLimit,
   selectListLoading,
   selectPage,
-  selectTotal,
-  selectTotalPages,
 } from './selectors';
 
 let backend: FakeBackend;
@@ -44,18 +40,17 @@ describe('селекторы', () => {
     backend.indicators = [makeIndicator(3), makeIndicator(1), makeIndicator(2)];
     await store.dispatch(fetchIndicators({}));
 
-    expect(selectAllIndicators(store.getState()).map((item) => item.indicatorId)).toEqual([3, 1, 2]);
+    expect(selectPageIndicators(store.getState()).map((item) => item.indicatorId)).toEqual([3, 1, 2]);
   });
 
-  it('возвращает метаданные пагинации', async () => {
+  it('возвращает параметры пагинации', async () => {
     backend.indicators = Array.from({ length: 45 }, (_, index) => makeIndicator(index + 1));
     await store.dispatch(fetchIndicators({ page: 2, limit: 20 }));
 
     const state = store.getState();
     expect(selectPage(state)).toBe(2);
     expect(selectLimit(state)).toBe(20);
-    expect(selectTotal(state)).toBe(45);
-    expect(selectTotalPages(state)).toBe(3);
+    expect(selectHasNext(state)).toBe(true);
   });
 
   it('время последнего запроса доступно в селекторе', async () => {
@@ -66,16 +61,12 @@ describe('селекторы', () => {
     expect(typeof timing?.durationMs).toBe('number');
   });
 
-  it('лента возвращает текущую карточку и её номер в наборе', async () => {
+  it('лента возвращает текущую карточку', async () => {
     backend.indicators = [makeIndicator(1), makeIndicator(2)];
     await store.dispatch(fetchFeedFirst());
     await store.dispatch(fetchFeedNext());
 
-    const state = store.getState();
-    expect(selectFeedCard(state)?.indicatorId).toBe(2);
-    expect(selectFeedPosition(state)).toBe(2);
-    expect(selectFeedTotal(state)).toBe(2);
-    expect(selectFeedBatch(state)).toBe(1);
+    expect(selectFeedCard(store.getState())?.indicatorId).toBe(2);
   });
 
   it('мемоизирует карточку ленты при несвязанном изменении состояния', async () => {
@@ -110,3 +101,4 @@ describe('селекторы', () => {
     expect(selectFeedLoading(store.getState())).toBe(false);
   });
 });
+
