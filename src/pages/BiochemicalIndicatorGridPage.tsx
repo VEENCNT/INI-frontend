@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../app/hooks';
 import {
-  benchmarkIndicators,
   fetchIndicators,
   removeIndicator,
   setFilterValue,
@@ -9,9 +9,6 @@ import {
 } from '../features/indicators/indicatorsSlice';
 import {
   selectAllIndicators,
-  selectBenchmarkError,
-  selectBenchmarkHistory,
-  selectBenchmarkLoading,
   selectFilterValue,
   selectLastTiming,
   selectLimit,
@@ -23,25 +20,24 @@ import {
 } from '../features/indicators/selectors';
 import BiochemicalIndicatorGridCard from '../components/BiochemicalIndicatorGridCard';
 import IndicatorFilterCard from '../components/IndicatorFilterCard';
-import IndicatorDetailsModal from '../components/IndicatorDetailsModal';
 import LoadingOverlay from '../components/LoadingOverlay';
 import Pagination from '../components/Pagination';
-import QueryTimePanel from '../components/QueryTimePanel';
-import { formatMs } from '../utils/format';
 import { PAGE_SIZE_OPTIONS } from '../api/indicatorsApi';
+import { formatMs } from '../utils/format';
+import { ROUTES } from '../routes';
 import { Button, Form } from 'react-bootstrap';
-import type { BiochemicalIndicator } from '../types';
 
 /**
  * Страница «Плитка»: пагинация + фильтрация по концентрации.
  *
  * В БД больше 100 000 показателей, поэтому бэкенд отдаёт страницы
  * { data, total, page, limit, totalPages }. Здесь показаны сами страницы,
- * размер страницы (до 100 — ограничение метода бэкенда), время запроса
- * и замер медианы для демонстрации работы индексов.
+ * размер страницы (до 100 — ограничение метода бэкенда) и время последнего
+ * запроса для демонстрации работы индексов.
  */
 const BiochemicalIndicatorGridPage: React.FC = () => {
   const dispatch = useAppDispatch();
+  const navigate = useNavigate();
   const indicators = useAppSelector(selectAllIndicators);
   const loading = useAppSelector(selectListLoading);
   const error = useAppSelector(selectListError);
@@ -51,13 +47,9 @@ const BiochemicalIndicatorGridPage: React.FC = () => {
   const total = useAppSelector(selectTotal);
   const totalPages = useAppSelector(selectTotalPages);
   const lastTiming = useAppSelector(selectLastTiming);
-  const benchmarkHistory = useAppSelector(selectBenchmarkHistory);
-  const benchmarkLoading = useAppSelector(selectBenchmarkLoading);
-  const benchmarkError = useAppSelector(selectBenchmarkError);
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
 
   const [sliderValue, setSliderValue] = useState<number>(filterValue ?? 5000);
-  const [details, setDetails] = useState<BiochemicalIndicator | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // Первая страница при открытии. Фильтр в запрос не передаём: он хранится
@@ -93,22 +85,17 @@ const BiochemicalIndicatorGridPage: React.FC = () => {
     loadPage(1, Number(event.target.value));
   };
 
-  const handleMeasure = () => {
-    dispatch(
-      benchmarkIndicators({
-        page,
-        limit,
-        indicatorConcentration: filterValue ?? undefined,
-      }),
-    );
-  };
-
   const handleLike = (id: number) => {
     dispatch(toggleIndicatorLike(id));
   };
 
   const handleDelete = (id: number) => {
     dispatch(removeIndicator(id));
+  };
+
+  // «Подробнее» открывает выбранный показатель на странице «Лента».
+  const handleDetails = (indicatorId: number) => {
+    navigate(`${ROUTES.feed}?indicatorId=${indicatorId}`);
   };
 
   return (
@@ -171,7 +158,7 @@ const BiochemicalIndicatorGridPage: React.FC = () => {
             canDelete={isAuthenticated && indicator.isOwner}
             onLike={handleLike}
             onDelete={handleDelete}
-            onDetails={() => setDetails(indicator)}
+            onDetails={handleDetails}
           />
         ))}
       </div>
@@ -204,22 +191,6 @@ const BiochemicalIndicatorGridPage: React.FC = () => {
           ))}
         </Form.Select>
       </div>
-
-      <QueryTimePanel
-        timing={lastTiming}
-        history={benchmarkHistory}
-        loading={benchmarkLoading}
-        error={benchmarkError}
-        onMeasure={handleMeasure}
-      />
-
-      <IndicatorDetailsModal
-        show={details !== null}
-        indicator={details}
-        canInteract={isAuthenticated}
-        onLike={handleLike}
-        onClose={() => setDetails(null)}
-      />
     </div>
   );
 };

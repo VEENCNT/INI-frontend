@@ -53,41 +53,12 @@ export interface FeedCard extends BiochemicalIndicator {
   feedBatch: number;
 }
 
-/** Одна карточка из набора 100, который хранится в Redis (GET /feed/session). */
-export interface FeedSessionCard {
-  position: number;
-  indicatorId: number;
-}
-
-/** Содержимое текущей ленты в Redis (GET /feed/session). */
-export interface FeedSession {
-  ownerType: 'guest' | 'user';
-  batch: number;
-  cursor: number;
-  total: number;
-  cards: FeedSessionCard[];
-}
-
 /** Время одного запроса к API показателей (для демонстрации индексов). */
 export interface QueryTiming {
   /** Длительность запроса в миллисекундах (округлена до 0,1) */
   durationMs: number;
   /** ISO-время замера */
   at: string;
-  page: number;
-  limit: number;
-  indicatorConcentration: number | null;
-  total: number;
-}
-
-/** Результат замера из нескольких запросов: медиана, минимум и максимум. */
-export interface BenchmarkResult {
-  at: string;
-  /** Сколько запросов вошло в замер */
-  runs: number;
-  medianMs: number;
-  minMs: number;
-  maxMs: number;
   page: number;
   limit: number;
   indicatorConcentration: number | null;

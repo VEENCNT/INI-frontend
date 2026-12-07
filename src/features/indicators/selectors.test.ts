@@ -3,7 +3,6 @@ import { FakeBackend, makeIndicator } from '../../test/fakeBackend';
 import { createTestStore, type TestStore } from '../../test/testStore';
 import { setCredentials } from '../auth/authSlice';
 import {
-  benchmarkIndicators,
   fetchDraft,
   fetchFeedFirst,
   fetchFeedNext,
@@ -12,7 +11,6 @@ import {
 } from './indicatorsSlice';
 import {
   selectAllIndicators,
-  selectBenchmarkHistory,
   selectDraftLoading,
   selectFeedBatch,
   selectFeedCard,
@@ -66,12 +64,6 @@ describe('селекторы', () => {
     const timing = selectLastTiming(store.getState());
     expect(timing?.page).toBe(1);
     expect(typeof timing?.durationMs).toBe('number');
-  });
-
-  it('история замеров обновляется через селектор', async () => {
-    await store.dispatch(benchmarkIndicators({}));
-
-    expect(selectBenchmarkHistory(store.getState())).toHaveLength(1);
   });
 
   it('лента возвращает текущую карточку и её номер в наборе', async () => {

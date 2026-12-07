@@ -294,24 +294,6 @@ const mockAdapter: AxiosAdapter = async (config) => {
     return response(config, feedDto(feed, item));
   }
 
-  // --- набор 100 карточек текущей ленты ---
-  if (path === '/api/biochemical-indicators/feed/session' && method === 'get') {
-    const feed = ensureFeed();
-    if (!feed) {
-      return response(config, { message: 'Лента не сформирована' }, 404);
-    }
-    return response(config, {
-      ownerType: currentUserId ? 'user' : 'guest',
-      batch: feed.batch,
-      cursor: feed.cursor,
-      total: feed.ids.length,
-      cards: feed.ids.map((indicatorId, index) => ({
-        position: index + 1,
-        indicatorId,
-      })),
-    });
-  }
-
   // --- черновик ---
   if (path === '/api/biochemical-indicators/draft' && method === 'get') {
     return response(config, {

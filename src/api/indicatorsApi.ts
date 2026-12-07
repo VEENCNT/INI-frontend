@@ -8,17 +8,8 @@
  * генератора: при следующей регенерации клиента меняется только этот файл.
  */
 import { biochemicalIndicatorApi } from './generated/client';
-import {
-  toFeedCard,
-  toFeedSession,
-  toPaginatedIndicators,
-} from './dto';
-import type {
-  FeedCard,
-  FeedSession,
-  IndicatorsQuery,
-  PaginatedIndicators,
-} from '../types';
+import { toFeedCard, toPaginatedIndicators } from './dto';
+import type { FeedCard, IndicatorsQuery, PaginatedIndicators } from '../types';
 
 /** Размер страницы по умолчанию — как у бэкенда (DEFAULT_PAGE_SIZE). */
 export const DEFAULT_PAGE_SIZE = 20;
@@ -56,12 +47,4 @@ export async function fetchFeedCard(next = false): Promise<FeedCard> {
     });
 
   return toFeedCard(response.data);
-}
-
-/** Набор 100 карточек текущей ленты из Redis с порядковыми номерами. */
-export async function fetchFeedSessionSnapshot(): Promise<FeedSession> {
-  const response =
-    await biochemicalIndicatorApi.api.biochemicalIndicatorControllerGetBiochemicalIndicatorFeedSession();
-
-  return toFeedSession(response.data);
 }

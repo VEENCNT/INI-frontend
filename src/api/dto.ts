@@ -1,14 +1,12 @@
 import type {
   BiochemicalIndicatorFeedResponseDto,
   BiochemicalIndicatorResponseDto,
-  FeedSessionResponseDto,
   PaginatedBiochemicalIndicatorResponseDto,
 } from './generated/biochemicalIndicatorApi';
 import type {
   BiochemicalIndicator,
   BiochemicalIndicatorDraft,
   FeedCard,
-  FeedSession,
   PaginatedIndicators,
 } from '../types';
 
@@ -48,20 +46,6 @@ export function toFeedCard(dto: BiochemicalIndicatorFeedResponseDto): FeedCard {
     feedPosition: Number(dto.feedPosition ?? 0),
     feedTotal: Number(dto.feedTotal ?? 0),
     feedBatch: Number(dto.feedBatch ?? 0),
-  };
-}
-
-/** DTO набора 100 карточек ленты из Redis -> модель фронтенда. */
-export function toFeedSession(dto: FeedSessionResponseDto): FeedSession {
-  return {
-    ownerType: dto.ownerType,
-    batch: Number(dto.batch ?? 0),
-    cursor: Number(dto.cursor ?? 0),
-    total: Number(dto.total ?? 0),
-    cards: (dto.cards ?? []).map((card) => ({
-      position: Number(card.position ?? 0),
-      indicatorId: Number(card.indicatorId ?? 0),
-    })),
   };
 }
 

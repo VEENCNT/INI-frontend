@@ -4,27 +4,21 @@ import { createTestStore, type TestStore } from '../../test/testStore';
 import { setCredentials } from '../auth/authSlice';
 import { mockIndicators } from '../../api/mockData';
 import {
-  BENCHMARK_RUNS,
-  benchmarkIndicators,
   createDraft,
   fetchDraft,
   fetchFeedFirst,
   fetchFeedNext,
-  fetchFeedSession,
   fetchIndicators,
   publishDraft,
   removeIndicator,
-  skipFeedToNextBatch,
   toggleIndicatorLike,
 } from './indicatorsSlice';
 import {
   selectAllIndicators,
-  selectBenchmarkHistory,
   selectDraft,
   selectFeedBatch,
   selectFeedCard,
   selectFeedPosition,
-  selectFeedSession,
   selectFeedTotal,
   selectLastTiming,
   selectLimit,
@@ -127,7 +121,7 @@ describe('загрузка плитки', () => {
   });
 });
 
-describe('время запроса и замер индексов', () => {
+describe('время запроса', () => {
   it('запоминает время последнего запроса и его параметры', async () => {
     backend.indicators = [makeIndicator(1), makeIndicator(2)];
 
@@ -140,50 +134,6 @@ describe('время запроса и замер индексов', () => {
     expect(timing?.limit).toBe(50);
     expect(timing?.indicatorConcentration).toBe(15);
     expect(timing?.total).toBe(2);
-  });
-
-  it('кнопка «Замерить» делает прогревочный запрос и медиану из 7 запросов', async () => {
-    backend.indicators = Array.from({ length: 5 }, (_, index) => makeIndicator(index + 1));
-    await store.dispatch(fetchIndicators({ page: 1, limit: 20 }));
-    backend.requests = [];
-
-    await store.dispatch(benchmarkIndicators({}));
-
-    expect(backend.requests).toHaveLength(BENCHMARK_RUNS + 1);
-    for (const request of backend.requests) {
-      expect(request.params).toBe('page=1&limit=20');
-    }
-
-    const history = selectBenchmarkHistory(store.getState());
-    expect(history).toHaveLength(1);
-    expect(history[0].runs).toBe(BENCHMARK_RUNS);
-    expect(history[0].medianMs).toBeGreaterThanOrEqual(history[0].minMs);
-    expect(history[0].medianMs).toBeLessThanOrEqual(history[0].maxMs);
-    expect(history[0].page).toBe(1);
-    expect(history[0].limit).toBe(20);
-  });
-
-  it('второй замер добавляется первым в историю', async () => {
-    await store.dispatch(benchmarkIndicators({ page: 1, limit: 20 }));
-    const first = selectBenchmarkHistory(store.getState())[0];
-
-    await store.dispatch(benchmarkIndicators({ page: 2, limit: 20 }));
-
-    const history = selectBenchmarkHistory(store.getState());
-    expect(history).toHaveLength(2);
-    expect(history[0].page).toBe(2);
-    expect(history[1]).toEqual(first);
-  });
-
-  it('при недоступном сервере замер завершается ошибкой', async () => {
-    backend.failRequests = true;
-
-    const action = await store.dispatch(benchmarkIndicators({}));
-
-    expect(action.type).toBe(benchmarkIndicators.rejected.type);
-    expect(store.getState().indicators.benchmarkError).toBe(
-      'Не удалось выполнить замер: сервер недоступен',
-    );
   });
 });
 
@@ -247,7 +197,6 @@ describe('лента из Redis', () => {
     await store.dispatch(fetchFeedNext());
     expect(feedCard()?.indicatorId).toBe(3);
     expect(selectFeedPosition(store.getState())).toBe(3);
-    expect(new Set(selectFeedCard(store.getState()) ? [1, 2, 3] : []).size).toBe(3);
   });
 
   it('после последней карточки бэкенд формирует новую ленту', async () => {
@@ -257,17 +206,6 @@ describe('лента из Redis', () => {
     expect(selectFeedPosition(store.getState())).toBe(2);
 
     await store.dispatch(fetchFeedNext());
-
-    expect(selectFeedBatch(store.getState())).toBe(2);
-    expect(selectFeedPosition(store.getState())).toBe(1);
-    expect(feedCard()?.indicatorId).toBe(1);
-  });
-
-  it('«Промотать до новой ленты» проматывает остаток набора', async () => {
-    backend.indicators = [makeIndicator(1), makeIndicator(2), makeIndicator(3)];
-    await store.dispatch(fetchFeedFirst());
-
-    await store.dispatch(skipFeedToNextBatch());
 
     expect(selectFeedBatch(store.getState())).toBe(2);
     expect(selectFeedPosition(store.getState())).toBe(1);
@@ -294,36 +232,6 @@ describe('лента из Redis', () => {
 
     expect(action.type).toBe(fetchFeedFirst.rejected.type);
     expect(store.getState().indicators.feedError).toBe('Не удалось загрузить ленту с сервера');
-  });
-
-  it('загружает набор 100 карточек текущей ленты из Redis', async () => {
-    backend.indicators = Array.from({ length: 120 }, (_, index) => makeIndicator(index + 1));
-    await store.dispatch(fetchFeedFirst());
-
-    await store.dispatch(fetchFeedSession());
-
-    const session = selectFeedSession(store.getState());
-    expect(session).not.toBeNull();
-    expect(session?.total).toBe(100);
-    expect(session?.cards).toHaveLength(100);
-    expect(session?.cards[0]).toEqual({ position: 1, indicatorId: 1 });
-    expect(session?.cards[99]).toEqual({ position: 100, indicatorId: 100 });
-    expect(new Set(session?.cards.map((card) => card.indicatorId)).size).toBe(100);
-    expect(session?.ownerType).toBe('guest');
-  });
-
-  it('после входа лента перезапрашивается для пользователя', async () => {
-    backend.indicators = [makeIndicator(1)];
-    await store.dispatch(fetchFeedFirst());
-    expect(selectFeedSession(store.getState())).toBeNull();
-
-    login();
-    // Вход на бэкенде создаёт сессию пользователя: лента привязывается к user:1.
-    backend.authenticated = true;
-    await store.dispatch(fetchFeedFirst());
-    await store.dispatch(fetchFeedSession());
-
-    expect(selectFeedSession(store.getState())?.ownerType).toBe('user');
   });
 });
 

@@ -6,14 +6,12 @@ import {
   type PayloadAction,
 } from '@reduxjs/toolkit';
 import type {
-  BenchmarkResult,
   BiochemicalIndicator,
   BiochemicalIndicatorDraft,
   BiochemicalIndicatorFilter,
   DraftMediaForm,
   DraftPublishForm,
   FeedCard,
-  FeedSession,
   IndicatorsQuery,
   PaginatedIndicators,
   QueryTiming,
@@ -22,7 +20,6 @@ import { mockIndicators } from '../../api/mockData';
 import {
   DEFAULT_PAGE_SIZE,
   fetchFeedCard,
-  fetchFeedSessionSnapshot,
   fetchIndicatorsPage,
 } from '../../api/indicatorsApi';
 import { biochemicalIndicatorApi } from '../../api/generated/client';
@@ -31,16 +28,6 @@ import type { RootState } from '../../app/store';
 
 /** Статус одного асинхронного потока (соглашение RTK). */
 export type RequestStatus = 'idle' | 'loading' | 'succeeded' | 'failed';
-
-/** Сколько запросов делает кнопка «Замерить» (медиана, как в бэкенд-бенчмарке). */
-export const BENCHMARK_RUNS = 7;
-/** Сколько замеров хранится в истории для сравнения «до/после индекса». */
-const BENCHMARK_HISTORY_LIMIT = 6;
-/**
- * Предохранитель для «промотать до новой ленты»: лента содержит не больше
- * 100 карточек, поэтому перейти в следующую можно максимум за 101 запрос.
- */
-const FEED_SKIP_LIMIT = 101;
 
 interface DraftState {
   loaded: boolean;
@@ -92,9 +79,6 @@ interface IndicatorsState extends EntityState<BiochemicalIndicator, number> {
   listError: string | null;
   /** Время последнего реального запроса плитки (для демонстрации индексов). */
   lastTiming: QueryTiming | null;
-  benchmarkStatus: RequestStatus;
-  benchmarkError: string | null;
-  benchmarkHistory: BenchmarkResult[];
   /** Лента: текущая карточка и её порядковый номер в наборе из Redis. */
   feedCardId: number | null;
   feedPosition: number;
@@ -102,10 +86,6 @@ interface IndicatorsState extends EntityState<BiochemicalIndicator, number> {
   feedBatch: number;
   feedStatus: RequestStatus;
   feedError: string | null;
-  /** Набор 100 карточек текущей ленты из Redis (GET /feed/session). */
-  feedSession: FeedSession | null;
-  feedSessionStatus: RequestStatus;
-  feedSessionError: string | null;
   draftStatus: RequestStatus;
   draftError: string | null;
   draft: DraftState;
@@ -121,18 +101,12 @@ const initialState: IndicatorsState = {
   listStatus: 'idle',
   listError: null,
   lastTiming: null,
-  benchmarkStatus: 'idle',
-  benchmarkError: null,
-  benchmarkHistory: [],
   feedCardId: null,
   feedPosition: 0,
   feedTotal: 0,
   feedBatch: 0,
   feedStatus: 'idle',
   feedError: null,
-  feedSession: null,
-  feedSessionStatus: 'idle',
-  feedSessionError: null,
   draftStatus: 'idle',
   draftError: null,
   draft: emptyDraft,
@@ -251,55 +225,6 @@ export const fetchIndicators = createAsyncThunk<
   }
 });
 
-/**
- * Замер времени запроса: один прогревочный запрос и медиана из BENCHMARK_RUNS
- * запросов. Тем же способом измерялось ускорение от индексов в бэкенде,
- * поэтому «до/после» на фронтенде видно прямо в панели.
- */
-export const benchmarkIndicators = createAsyncThunk<
-  BenchmarkResult,
-  { page?: number; limit?: number; indicatorConcentration?: number } | undefined,
-  { state: RootState; rejectValue: string }
->('indicators/benchmarkIndicators', async (query = {}, { getState, rejectWithValue }) => {
-  const state = getState().indicators;
-  const page = query.page ?? state.page;
-  const limit = query.limit ?? state.limit;
-  const concentration =
-    query.indicatorConcentration ?? state.filterValue ?? undefined;
-
-  const request = () =>
-    fetchIndicatorsPage({ indicatorConcentration: concentration, page, limit });
-
-  try {
-    // Прогрев, чтобы в выборку не попал запрос с холодным соединением/планом.
-    await request();
-
-    const durations: number[] = [];
-    let total = 0;
-    for (let run = 0; run < BENCHMARK_RUNS; run += 1) {
-      const started = nowMs();
-      const result = await request();
-      durations.push(measuredDurationMs(started));
-      total = result.total;
-    }
-
-    const sorted = [...durations].sort((a, b) => a - b);
-    return {
-      at: new Date().toISOString(),
-      runs: BENCHMARK_RUNS,
-      medianMs: round1(sorted[Math.floor(sorted.length / 2)]),
-      minMs: round1(sorted[0]),
-      maxMs: round1(sorted[sorted.length - 1]),
-      page,
-      limit,
-      indicatorConcentration: concentration ?? null,
-      total,
-    };
-  } catch {
-    return rejectWithValue('Не удалось выполнить замер: сервер недоступен');
-  }
-});
-
 /** Первая карточка ленты: бэкенд формирует набор из 100 карточек в Redis. */
 export const fetchFeedFirst = createAsyncThunk<
   FeedCard | null,
@@ -331,49 +256,6 @@ export const fetchFeedNext = createAsyncThunk<
       return null;
     }
     return rejectWithValue('Не удалось загрузить следующий показатель');
-  }
-});
-
-/**
- * Промотать текущую ленту до конца: последовательно запрашивает next, пока
- * бэкенд не вернёт карточку новой ленты. Демонстрирует авто-обновление
- * набора из 100 карточек после просмотра всех карточек текущей ленты.
- */
-export const skipFeedToNextBatch = createAsyncThunk<
-  FeedCard,
-  void,
-  { state: RootState; rejectValue: string }
->('indicators/skipFeedToNextBatch', async (_, { getState, rejectWithValue }) => {
-  const { feedBatch } = getState().indicators;
-  if (!feedBatch) {
-    return rejectWithValue('Лента ещё не сформирована');
-  }
-
-  try {
-    let card = await fetchFeedCard(true);
-    for (let step = 1; step < FEED_SKIP_LIMIT; step += 1) {
-      if (card.feedBatch !== feedBatch) break;
-      card = await fetchFeedCard(true);
-    }
-    if (card.feedBatch === feedBatch) {
-      return rejectWithValue('Не удалось перейти к следующей ленте');
-    }
-    return card;
-  } catch {
-    return rejectWithValue('Не удалось промотать ленту');
-  }
-});
-
-/** Набор 100 карточек текущей ленты из Redis (для демонстрации хранения). */
-export const fetchFeedSession = createAsyncThunk<
-  FeedSession,
-  void,
-  { rejectValue: string }
->('indicators/fetchFeedSession', async (_, { rejectWithValue }) => {
-  try {
-    return await fetchFeedSessionSnapshot();
-  } catch {
-    return rejectWithValue('Не удалось получить набор карточек ленты из Redis');
   }
 });
 
@@ -549,9 +431,6 @@ const indicatorsSlice = createSlice({
       state.feedBatch = 0;
       state.feedStatus = 'idle';
       state.feedError = null;
-      state.feedSession = null;
-      state.feedSessionStatus = 'idle';
-      state.feedSessionError = null;
     },
   },
   extraReducers: (builder) => {
@@ -586,21 +465,6 @@ const indicatorsSlice = createSlice({
         state.listStatus = 'failed';
         state.listError = action.payload ?? 'Ошибка загрузки';
       })
-      .addCase(benchmarkIndicators.pending, (state) => {
-        state.benchmarkStatus = 'loading';
-        state.benchmarkError = null;
-      })
-      .addCase(benchmarkIndicators.fulfilled, (state, action) => {
-        state.benchmarkStatus = 'succeeded';
-        state.benchmarkHistory = [action.payload, ...state.benchmarkHistory].slice(
-          0,
-          BENCHMARK_HISTORY_LIMIT,
-        );
-      })
-      .addCase(benchmarkIndicators.rejected, (state, action) => {
-        state.benchmarkStatus = 'failed';
-        state.benchmarkError = action.payload ?? 'Ошибка замера';
-      })
       .addCase(fetchFeedFirst.pending, (state) => {
         state.feedStatus = 'loading';
         state.feedError = null;
@@ -630,29 +494,6 @@ const indicatorsSlice = createSlice({
       .addCase(fetchFeedNext.rejected, (state, action) => {
         state.feedStatus = 'failed';
         state.feedError = action.payload ?? 'Ошибка загрузки следующего показателя';
-      })
-      .addCase(skipFeedToNextBatch.pending, (state) => {
-        state.feedStatus = 'loading';
-        state.feedError = null;
-      })
-      .addCase(skipFeedToNextBatch.fulfilled, (state, action) => {
-        applyFeedCard(state, action.payload);
-      })
-      .addCase(skipFeedToNextBatch.rejected, (state, action) => {
-        state.feedStatus = 'failed';
-        state.feedError = action.payload ?? 'Ошибка перехода к следующей ленте';
-      })
-      .addCase(fetchFeedSession.pending, (state) => {
-        state.feedSessionStatus = 'loading';
-        state.feedSessionError = null;
-      })
-      .addCase(fetchFeedSession.fulfilled, (state, action) => {
-        state.feedSessionStatus = 'succeeded';
-        state.feedSession = action.payload;
-      })
-      .addCase(fetchFeedSession.rejected, (state, action) => {
-        state.feedSessionStatus = 'failed';
-        state.feedSessionError = action.payload ?? 'Ошибка загрузки набора из Redis';
       })
       .addCase(fetchDraft.pending, (state) => {
         state.draftStatus = 'loading';

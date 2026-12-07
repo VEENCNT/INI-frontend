@@ -283,17 +283,6 @@ export class FakeBackend {
       });
     }
 
-    if (path === '/api/biochemical-indicators/feed/session' && method === 'GET') {
-      const feed = this.ensureFeed();
-      return this.respond(config, {
-        ownerType: this.authenticated ? 'user' : 'guest',
-        batch: feed.batch,
-        cursor: feed.cursor,
-        total: feed.ids.length,
-        cards: feed.ids.map((indicatorId, index) => ({ position: index + 1, indicatorId })),
-      });
-    }
-
     if (path === '/api/biochemical-indicators/feed' && method === 'GET') {
       const feed = this.ensureFeed();
       if (params.get('next') === 'true') {

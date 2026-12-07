@@ -1,14 +1,22 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import BiochemicalIndicatorGridPage from './BiochemicalIndicatorGridPage';
 import { setCredentials } from '../features/auth/authSlice';
 import { fetchIndicators } from '../features/indicators/indicatorsSlice';
+import { ROUTES } from '../routes';
 import { FakeBackend, makeIndicator } from '../test/fakeBackend';
 import { createTestStore, renderWithProviders, type TestStore } from '../test/testStore';
 
 let backend: FakeBackend;
 let store: TestStore;
+
+/** Заглушка страницы ленты: показывает, на какой URL перешли. */
+const FeedLocationSpy = () => {
+  const location = useLocation();
+  return <div data-testid="feed-location">{`${location.pathname}${location.search}`}</div>;
+};
 
 beforeEach(() => {
   backend = new FakeBackend();
@@ -131,35 +139,34 @@ describe('страница «Плитка»', () => {
     expect(backend.requests.at(-1)?.params).toBe('page=1&limit=50');
   });
 
-  it('показывает время последнего запроса и панель замера', async () => {
+  it('показывает время последнего запроса в сводке', async () => {
     backend.indicators = [makeIndicator(1)];
 
     await renderGrid();
 
-    expect(screen.getByTestId('query-time-panel')).toBeInTheDocument();
-    expect(screen.getByText(/Последний запрос:/)).toBeInTheDocument();
     expect(document.querySelector('.query-time-badge')?.textContent).toMatch(/мс/);
+    // Отдельной плашки с замером на странице больше нет.
+    expect(document.querySelector('.benchmark-card')).toBeNull();
   });
 
-  it('«Замерить» добавляет замер в историю микробенчмарка', async () => {
+  it('«Подробнее» открывает выбранный показатель на странице «Лента»', async () => {
     backend.indicators = [makeIndicator(1)];
-    await renderGrid();
-
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Замерить' }));
-
+    await store.dispatch(fetchIndicators({}));
+    renderWithProviders(
+      <Routes>
+        <Route path={ROUTES.grid} element={<BiochemicalIndicatorGridPage />} />
+        <Route path={ROUTES.feed} element={<FeedLocationSpy />} />
+      </Routes>,
+      { store, route: ROUTES.grid },
+    );
     await waitFor(() => {
-      expect(document.querySelectorAll('.benchmark-history-row')).toHaveLength(1);
+      expect(document.querySelector('.loading-overlay')).toBeNull();
     });
-    expect(screen.getByText(/Медиана:/)).toBeInTheDocument();
-  });
-
-  it('открывает подробную карточку по кнопке «Подробнее»', async () => {
-    backend.indicators = [makeIndicator(1)];
-    await renderGrid();
 
     await userEvent.setup().click(screen.getByRole('button', { name: 'Подробнее' }));
 
-    expect(document.querySelector('.details-title')?.textContent).toBe('Показатель 1');
-    expect(document.querySelector('.details-description')?.textContent).toBe('Описание 1');
+    expect(screen.getByTestId('feed-location').textContent).toBe(
+      `${ROUTES.feed}?indicatorId=1`,
+    );
   });
 });

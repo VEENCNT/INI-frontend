@@ -1,4 +1,4 @@
-body {
+﻿body {
   margin: 0;
   padding: 0;
   background-color: #e5e5e5;
@@ -722,97 +722,8 @@ body {
   text-align: center;
 }
 
-/* --- Панель замера времени --- */
-.benchmark-card {
-  border: 1px solid #e8e2f4 !important;
-  border-radius: 16px !important;
-}
 
-.benchmark-title {
-  font-size: 14px;
-  font-weight: 700;
-  color: #4e2b8c;
-}
-
-.benchmark-sub {
-  font-size: 11px;
-  color: #6b7280;
-}
-
-.benchmark-line {
-  margin-top: 6px;
-  font-size: 13px;
-  color: #111827;
-}
-
-.benchmark-muted {
-  color: #6b7280;
-  font-size: 12px;
-}
-
-.benchmark-history {
-  margin: 8px 0 0;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid #f1edf8;
-}
-
-.benchmark-history-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: 6px;
-  row-gap: 2px;
-  padding: 5px 0;
-  border-bottom: 1px solid #f1edf8;
-  font-size: 12px;
-}
-
-.benchmark-history-time {
-  color: #6b7280;
-  font-variant-numeric: tabular-nums;
-}
-
-.benchmark-history-query {
-  flex: 1;
-  min-width: 120px;
-  color: #374151;
-}
-
-.benchmark-history-value {
-  font-weight: 700;
-  color: #111827;
-  font-variant-numeric: tabular-nums;
-}
-
-.benchmark-history-delta {
-  min-width: 58px;
-  text-align: right;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.benchmark-history-delta.is-faster {
-  color: #15803d;
-}
-
-.benchmark-history-delta.is-slower {
-  color: #b91c1c;
-}
-
-.benchmark-hint {
-  margin-top: 8px;
-  font-size: 11px;
-  line-height: 1.4;
-  color: #6b7280;
-}
-
-.benchmark-hint code {
-  color: #4e2b8c;
-  font-size: 11px;
-}
-
-/* --- Лента: порядковый номер и набор из Redis --- */
+/* --- Лента: прогресс текущей ленты --- */
 .feed-progress {
   position: absolute;
   top: 0;
@@ -829,48 +740,9 @@ body {
   transition: width 0.25s ease;
 }
 
-.feed-topbar {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  right: 10px;
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  pointer-events: none;
-}
-
-.feed-batch-badge,
-.feed-redis-btn {
-  pointer-events: auto;
-  padding: 5px 10px;
-  border-radius: 999px;
-  background: rgba(17, 24, 39, 0.6);
-  color: #ffffff;
-  font-size: 12px;
-  font-weight: 700;
-  white-space: nowrap;
-  backdrop-filter: blur(2px);
-}
-
-.feed-batch-badge {
-  font-variant-numeric: tabular-nums;
-}
-
-.feed-redis-btn {
-  border: 1px solid rgba(255, 255, 255, 0.4);
-  cursor: pointer;
-}
-
-.feed-redis-btn:hover {
-  background: rgba(78, 43, 140, 0.85);
-}
-
 .feed-notice {
   position: absolute;
-  top: 52px;
+  top: 12px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 22;
@@ -882,94 +754,4 @@ body {
   font-weight: 700;
   text-align: center;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
-}
-
-/* --- Модальное окно «Лента в Redis» --- */
-.feed-redis-title {
-  font-size: 17px;
-  font-weight: 700;
-  color: #4e2b8c;
-}
-
-.redis-meta {
-  margin-bottom: 10px;
-  font-size: 13px;
-  color: #111827;
-}
-
-.redis-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
-  gap: 4px;
-  max-height: 46vh;
-  overflow-y: auto;
-  padding-right: 2px;
-}
-
-.redis-card-chip {
-  display: flex;
-  align-items: baseline;
-  justify-content: center;
-  gap: 3px;
-  padding: 4px 3px;
-  border: 1px solid #e8e2f4;
-  border-radius: 8px;
-  background: #ffffff;
-  color: #374151;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
-
-.redis-card-chip.is-current {
-  border-color: #533293;
-  background: #4e2b8c;
-  color: #ffffff;
-}
-
-.redis-card-position {
-  font-weight: 700;
-  opacity: 0.75;
-}
-
-.redis-card-id {
-  font-weight: 600;
-}
-
-.redis-hint {
-  margin-top: 10px;
-  font-size: 11px;
-  line-height: 1.4;
-  color: #6b7280;
-}
-
-/* --- Модальное окно «Подробнее» --- */
-.details-modal-content {
-  border-radius: 16px !important;
-  overflow: hidden;
-}
-
-.details-media {
-  height: clamp(180px, 32vw, 300px);
-  background-color: #000;
-}
-
-.details-media-item {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.details-title {
-  font-size: 20px;
-  font-weight: 700;
-  color: #111827;
-  margin-bottom: 6px;
-}
-
-.details-description {
-  font-size: 14px;
-  line-height: 1.45;
-  color: #374151;
-  margin-bottom: 8px;
 }

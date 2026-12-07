@@ -13,8 +13,8 @@ interface BiochemicalIndicatorGridCardProps {
   canDelete: boolean;
   onLike: (id: number) => void;
   onDelete: (id: number) => void;
-  /** Показать подробную карточку (модальное окно) */
-  onDetails: () => void;
+  /** Открыть подробную карточку на странице «Лента» */
+  onDetails: (id: number) => void;
 }
 
 const BiochemicalIndicatorGridCard: React.FC<BiochemicalIndicatorGridCardProps> = ({
@@ -65,7 +65,7 @@ const BiochemicalIndicatorGridCard: React.FC<BiochemicalIndicatorGridCardProps> 
             <Button
               variant="purple"
               className="btn-small flex-grow-1"
-              onClick={onDetails}
+              onClick={() => onDetails(indicator.indicatorId)}
             >
               Подробнее
             </Button>

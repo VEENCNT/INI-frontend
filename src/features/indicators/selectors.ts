@@ -32,13 +32,6 @@ export const selectTotalPages = (state: RootState) => state.indicators.totalPage
 /** Время последнего запроса к API (демонстрация эффекта индексов). */
 export const selectLastTiming = (state: RootState) => state.indicators.lastTiming;
 
-export const selectBenchmarkHistory = (state: RootState) => state.indicators.benchmarkHistory;
-
-export const selectBenchmarkLoading = (state: RootState) =>
-  state.indicators.benchmarkStatus === 'loading';
-
-export const selectBenchmarkError = (state: RootState) => state.indicators.benchmarkError;
-
 /**
  * Текущая карточка ленты: данные общие с плиткой — здесь только выборка
  * по `feedCardId`, поэтому копий одного показателя больше нет.
@@ -68,14 +61,6 @@ export const selectFeedBatch = (state: RootState) => state.indicators.feedBatch;
 export const selectFeedLoading = (state: RootState) => state.indicators.feedStatus === 'loading';
 
 export const selectFeedError = (state: RootState) => state.indicators.feedError;
-
-/** Набор 100 карточек текущей ленты из Redis. */
-export const selectFeedSession = (state: RootState) => state.indicators.feedSession;
-
-export const selectFeedSessionLoading = (state: RootState) =>
-  state.indicators.feedSessionStatus === 'loading';
-
-export const selectFeedSessionError = (state: RootState) => state.indicators.feedSessionError;
 
 export const selectDraft = (state: RootState) => state.indicators.draft;
 
