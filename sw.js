@@ -1,8 +1,8 @@
 /* Сгенерировано scripts/build-sw.mjs — не редактировать вручную. */
 const PRECACHE = [
   "/INI-frontend/",
-  "/INI-frontend/assets/index-DNMTBQ_L.css",
-  "/INI-frontend/assets/index-cjeIpZmC.js",
+  "/INI-frontend/assets/index-C_E_Ycm4.css",
+  "/INI-frontend/assets/index-GUwF_uky.js",
   "/INI-frontend/favicon.svg",
   "/INI-frontend/icons/apple-touch-icon.png",
   "/INI-frontend/icons/icon-192.png",
@@ -11,7 +11,7 @@ const PRECACHE = [
   "/INI-frontend/index.html",
   "/INI-frontend/manifest.json"
 ];
-const CACHE = 'ini-frontend-650af4e517a6';
+const CACHE = 'ini-frontend-5f423afa1420';
 const INDEX = "/INI-frontend/index.html";
 
 self.addEventListener('install', (event) => {
