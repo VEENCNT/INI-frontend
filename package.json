@@ -11,7 +11,10 @@
     "deploy": "node scripts/deploy.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
-    "generate:api": "swagger-typescript-api generate -p ./swagger.json -o ./src/api/generated --axios --api-class-name BiochemicalIndicatorApi -n biochemicalIndicatorApi"
+    "generate:api": "swagger-typescript-api generate -p ./swagger.json -o ./src/api/generated --axios --api-class-name BiochemicalIndicatorApi -n biochemicalIndicatorApi",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc -b"
   },
   "dependencies": {
     "@reduxjs/toolkit": "^2.14.0",
@@ -25,6 +28,9 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.14",
     "@types/node": "^24.19.2",
     "@types/react": "^19.3.0",
     "@types/react-bootstrap": "^1.0.1",
@@ -35,10 +41,12 @@
     "eslint-plugin-react-refresh": "^0.5.7",
     "gh-pages": "^6.3.0",
     "globals": "^17.13.0",
+    "jsdom": "^31.0.1",
     "mkcert": "^3.2.0",
     "swagger-typescript-api": "^13.14.0",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.71.2",
-    "vite": "^8.3.4"
+    "vite": "^8.3.4",
+    "vitest": "^5.1.2"
   }
 }

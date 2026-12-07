@@ -312,7 +312,11 @@ const indicatorsSlice = createSlice({
       })
       .addCase(fetchIndicators.fulfilled, (state, action) => {
         state.listStatus = 'succeeded';
-        indicatorsAdapter.setAll(state, action.payload);
+        // Только upsert, без setAll: сущности общие с лентой, и загрузка
+        // отфильтрованного списка не должна удалять показатели, на которые
+        // лента ещё ссылается (иначе её записи «исчезают» при фильтрации).
+        indicatorsAdapter.upsertMany(state, action.payload);
+        state.ids = action.payload.map((indicator) => indicator.indicatorId);
       })
       .addCase(fetchIndicators.rejected, (state, action) => {
         state.listStatus = 'failed';
@@ -323,7 +327,11 @@ const indicatorsSlice = createSlice({
       })
       .addCase(fetchFeedFirst.fulfilled, (state, action) => {
         state.feedStatus = 'succeeded';
-        if (state.feedIds.length === 0) {
+        // Ориентируемся на доступность данных, а не на длину feedIds: если
+        // показателей ленты в хранилище не осталось, ленту нужно наполнить
+        // заново, иначе она останется пустой при непустом списке id.
+        const hasAvailable = state.feedIds.some((indicatorId) => state.entities[indicatorId] !== undefined);
+        if (!hasAvailable) {
           indicatorsAdapter.upsertMany(state, action.payload);
           state.feedIds = action.payload.map((indicator) => indicator.indicatorId);
           state.feedIndex = 0;
