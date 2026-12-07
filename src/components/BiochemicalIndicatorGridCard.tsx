@@ -3,6 +3,7 @@ import { Card, Button } from 'react-bootstrap';
 import { useNavigate } from 'react-router-dom';
 import type { BiochemicalIndicator } from '../types';
 import { resolveMediaUrl } from '../utils/media';
+import { assetUrl } from '../utils/asset';
 
 interface BiochemicalIndicatorGridCardProps {
   indicator: BiochemicalIndicator;
@@ -32,7 +33,7 @@ const BiochemicalIndicatorGridCard: React.FC<BiochemicalIndicatorGridCardProps> 
     <Card className="h-100 shadow-none indicator-card">
       <div className="card-img-wrapper">
         <img
-          src={imageUrl || '/images/placeholder.png'}
+          src={imageUrl || assetUrl('images/placeholder.png')}
           alt={indicator.title}
           className="card-img-top"
         />
@@ -51,7 +52,7 @@ const BiochemicalIndicatorGridCard: React.FC<BiochemicalIndicatorGridCardProps> 
                 onClick={() => onLike(indicator.indicatorId)}
               >
                 <img
-                  src={isLiked ? "/images/heart_colored.svg" : "/images/heart.svg"}
+                  src={isLiked ? assetUrl('images/heart_colored.svg') : assetUrl('images/heart.svg')}
                   alt="Лайк"
                   className="like-icon"
                 />

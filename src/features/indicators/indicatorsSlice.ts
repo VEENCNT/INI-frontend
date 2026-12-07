@@ -133,6 +133,31 @@ export const fetchFeedNext = createAsyncThunk<
   }
 });
 
+/** Лента: предзагрузить конкретный показатель (переход «Подробнее» из плитки). */
+export const fetchFeedIndicator = createAsyncThunk<
+  BiochemicalIndicator,
+  number,
+  { state: RootState; rejectValue: string }
+>('indicators/fetchFeedIndicator', async (indicatorId, { getState, rejectWithValue }) => {
+  const { isAuthenticated } = getState().auth;
+  try {
+    const response = await biochemicalIndicatorApi.api.getBiochemicalIndicators();
+    const dto = response.data.find((item) => Number(item.indicatorId) === indicatorId);
+    if (!dto) {
+      return rejectWithValue('Показатель не найден');
+    }
+    return toIndicator(dto);
+  } catch {
+    if (!isAuthenticated) {
+      const found = mockIndicators.find((item) => item.indicatorId === indicatorId);
+      if (found) {
+        return found;
+      }
+    }
+    return rejectWithValue('Не удалось загрузить показатель');
+  }
+});
+
 /** Черновик: загрузка текущего черновика пользователя (или дефолтной структуры) */
 export const fetchDraft = createAsyncThunk<
   BiochemicalIndicatorDraft,
@@ -251,6 +276,11 @@ const indicatorsSlice = createSlice({
     resetFilter(state) {
       state.filterValue = null;
     },
+    setFeedIndex(state, action: PayloadAction<number>) {
+      if (action.payload >= 0 && action.payload < state.feedItems.length) {
+        state.feedIndex = action.payload;
+      }
+    },
   },
   extraReducers: (builder) => {
     builder
@@ -305,6 +335,20 @@ const indicatorsSlice = createSlice({
       .addCase(fetchFeedNext.rejected, (state, action) => {
         state.feedLoading = false;
         state.error = action.payload ?? 'Ошибка загрузки ленты';
+      })
+      .addCase(fetchFeedIndicator.pending, (state) => {
+        state.feedLoading = true;
+        state.error = null;
+      })
+      .addCase(fetchFeedIndicator.fulfilled, (state, action) => {
+        state.feedLoading = false;
+        // Начинаем ленту с выбранного показателя; дальше «Следующий» продолжит с него.
+        state.feedItems = [action.payload];
+        state.feedIndex = 0;
+      })
+      .addCase(fetchFeedIndicator.rejected, (state, action) => {
+        state.feedLoading = false;
+        state.error = action.payload ?? 'Ошибка загрузки показателя';
       })
       .addCase(fetchDraft.pending, (state) => {
         state.loading = true;
@@ -368,5 +412,5 @@ const indicatorsSlice = createSlice({
   },
 });
 
-export const { setFilterValue, resetFilter } = indicatorsSlice.actions;
+export const { setFilterValue, resetFilter, setFeedIndex } = indicatorsSlice.actions;
 export default indicatorsSlice.reducer;

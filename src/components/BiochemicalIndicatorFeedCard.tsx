@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import type { BiochemicalIndicator } from '../types';
 import { resolveMediaUrl } from '../utils/media';
+import { assetUrl } from '../utils/asset';
 
 interface BiochemicalIndicatorFeedCardProps {
   indicator: BiochemicalIndicator;
@@ -11,6 +12,8 @@ interface BiochemicalIndicatorFeedCardProps {
   onLike: (id: number) => void;
   onToggleExpand: (id: number) => void;
   onNext: () => void;
+  /** Вызывается, когда видео или изображение готово к показу */
+  onMediaReady?: () => void;
 }
 
 const BiochemicalIndicatorFeedCard: React.FC<BiochemicalIndicatorFeedCardProps> = ({
@@ -21,19 +24,66 @@ const BiochemicalIndicatorFeedCard: React.FC<BiochemicalIndicatorFeedCardProps> 
   onLike,
   onToggleExpand,
   onNext,
+  onMediaReady,
 }) => {
   const likesCount = indicator.likesCount;
   const videoUrl = resolveMediaUrl(indicator.videoUrl);
   const imageUrl = resolveMediaUrl(indicator.imageUrl);
+  // Если видео не загрузилось (например, офлайн), показываем изображение.
+  const [failedVideoUrl, setFailedVideoUrl] = useState<string | null>(null);
+  const shouldShowVideo = Boolean(videoUrl) && failedVideoUrl !== videoUrl;
+  const handleMediaReady = () => onMediaReady?.();
+  const handleVideoPlaying = () => {
+    // Скрываем оверлей только после отрисовки первого кадра, а не в момент события.
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => requestAnimationFrame(handleMediaReady));
+    } else {
+      handleMediaReady();
+    }
+  };
+  const handleVideoError = () => {
+    if (imageUrl) {
+      setFailedVideoUrl(videoUrl ?? null);
+    } else {
+      // Нет даже fallback-изображения — не держим оверлей загрузки вечно.
+      handleMediaReady();
+    }
+  };
 
   return (
     <div className="feed-slide">
-      {videoUrl ? (
-        <video className="feed-bg" src={videoUrl} autoPlay loop muted playsInline />
+      {shouldShowVideo ? (
+        <video
+          className="feed-bg"
+          src={videoUrl}
+          preload="auto"
+          autoPlay
+          loop
+          muted
+          playsInline
+          onPlaying={handleVideoPlaying}
+          onError={handleVideoError}
+        />
       ) : imageUrl ? (
-        <img className="feed-bg" src={imageUrl} alt={indicator.title} />
+        <img
+          className="feed-bg"
+          src={imageUrl}
+          alt={indicator.title}
+          onLoad={handleMediaReady}
+          onError={handleMediaReady}
+        />
       ) : (
-        <video className="feed-bg" src="/videos/placeholder.mp4" autoPlay loop muted playsInline />
+        <video
+          className="feed-bg"
+          src={assetUrl('videos/placeholder.mp4')}
+          preload="auto"
+          autoPlay
+          loop
+          muted
+          playsInline
+          onPlaying={handleVideoPlaying}
+          onError={handleMediaReady}
+        />
       )}
 
       <div className="overlay-gradient"></div>
@@ -61,7 +111,7 @@ const BiochemicalIndicatorFeedCard: React.FC<BiochemicalIndicatorFeedCardProps> 
           <div className="action-item">
             <div className="action-btn" onClick={() => onLike(indicator.indicatorId)} style={{ cursor: 'pointer' }}>
               <img
-                src={isLiked ? "/images/heart_colored.svg" : "/images/heart.svg"}
+                src={isLiked ? assetUrl('images/heart_colored.svg') : assetUrl('images/heart.svg')}
                 alt="Сердце" width="24"
               />
             </div>
@@ -71,7 +121,7 @@ const BiochemicalIndicatorFeedCard: React.FC<BiochemicalIndicatorFeedCardProps> 
 
         <div className="action-item">
           <div className="action-btn" onClick={onNext} style={{ cursor: 'pointer' }}>
-            <img src="/images/next.svg" alt="Следующий" width="24" />
+            <img src={assetUrl('images/next.svg')} alt="Следующий" width="24" />
           </div>
         </div>
       </div>

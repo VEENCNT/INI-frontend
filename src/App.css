@@ -88,6 +88,7 @@ body {
   height: 100%;
   scroll-snap-align: start;
   overflow: hidden;
+  background-color: #000;
 }
 
 .feed-bg {

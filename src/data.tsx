@@ -1,4 +1,5 @@
 import type { BiochemicalIndicator } from './types';
+import { assetUrl } from './utils/asset';
 
 export const mockIndicators: BiochemicalIndicator[] = [
   {
@@ -17,8 +18,8 @@ export const mockIndicators: BiochemicalIndicator[] = [
     description: 'Повышенный уровень липидов, фактор риска сердечно-сосудистых заболеваний.',
     lowerReferenceLimit: 3.0,
     upperReferenceLimit: 5.2,
-    imageUrl: '/images/cholesterol.png',
-    videoUrl: '/videos/cholesterol.mp4',
+    imageUrl: assetUrl('images/cholesterol.png'),
+    videoUrl: assetUrl('videos/cholesterol.mp4'),
     likesCount: 5,
     isLiked: false,
     isOwner: false,
@@ -29,8 +30,8 @@ export const mockIndicators: BiochemicalIndicator[] = [
     description: 'Показатель углеводного обмена в пределах нормы.',
     lowerReferenceLimit: 2000,
     upperReferenceLimit: 4800,
-    imageUrl: '/images/lymphocytes.png',
-    videoUrl: '/videos/lymphocytes.mp4',
+    imageUrl: assetUrl('images/lymphocytes.png'),
+    videoUrl: assetUrl('videos/lymphocytes.mp4'),
     likesCount: 12,
     isLiked: false,
     isOwner: false,

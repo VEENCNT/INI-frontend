@@ -12,6 +12,13 @@ dist
 dist-ssr
 *.local
 
+# Локальные сертификаты для HTTPS: приватные ключи нельзя коммитить
+*.key
+*.crt
+
+# Кэш npm (используется, когда системный кэш недоступен)
+.npm-cache/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

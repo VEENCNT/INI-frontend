@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "certs": "node scripts/gen-certs.mjs",
     "build": "tsc -b && vite build && node scripts/build-sw.mjs",
     "deploy": "node scripts/deploy.mjs",
     "lint": "eslint .",
@@ -34,6 +35,7 @@
     "eslint-plugin-react-refresh": "^0.5.7",
     "gh-pages": "^6.3.0",
     "globals": "^17.13.0",
+    "mkcert": "^3.2.0",
     "swagger-typescript-api": "^13.14.0",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.71.2",

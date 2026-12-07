@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Демонстрационный режим работы без бэкенда (GitHub Pages).
  *
  * При сборке для GitHub Pages выставляется VITE_MOCK_MODE=true; дополнительно
@@ -9,8 +9,9 @@
  */
 import axios, { type AxiosAdapter, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
 import { biochemicalIndicatorApi } from './generated/client';
+import { assetUrl } from '../utils/asset';
 
-const STORAGE_KEY = 'ini-mock-state-v1';
+const STORAGE_KEY = 'ini-mock-state-v3';
 
 export interface MockIndicator {
   indicatorId: number;
@@ -43,18 +44,18 @@ interface MockState {
 
 let currentUserId = 0;
 
-const asset = (file: string): string => `${import.meta.env.BASE_URL}${file.replace(/^\/+/, '')}`;
+const asset = (file: string): string => assetUrl(file);
 
 function seedIndicators(): MockIndicator[] {
-  const rows: Array<[string, number, number, number, string]> = [
-    ['Нормальный Альбумин', 35, 50, 12, 'albumin.png'],
-    ['Высокий холестерин', 3, 5.2, 128, 'cholesterol.png'],
-    ['Нормальное число лимфоцитов', 2000, 4800, 7, 'lymphocytes.png'],
-    ['Низкий Альбумин', 25, 35, 3, 'albumin.png'],
-    ['Нормальный холестерин', 3, 5.2, 42, 'cholesterol.png'],
-    ['Крайне низкий Альбумин', 10, 25, 0, 'lymphocytes.png'],
+  const rows: Array<[string, number, number, number, string, string]> = [
+    ['Нормальный Альбумин', 35, 50, 12, 'albumin.png', 'albumin.mp4'],
+    ['Высокий холестерин', 3, 5.2, 128, 'cholesterol.png', 'cholesterol.mp4'],
+    ['Нормальное число лимфоцитов', 2000, 4800, 7, 'lymphocytes.png', 'lymphocytes.mp4'],
+    ['Низкий Альбумин', 25, 35, 3, 'albumin.png', 'albumin.mp4'],
+    ['Нормальный холестерин', 3, 5.2, 42, 'cholesterol.png', 'cholesterol.mp4'],
+    ['Крайне низкий Альбумин', 10, 25, 0, 'lymphocytes.png', 'lymphocytes.mp4'],
   ];
-  return rows.map(([title, lower, upper, likes, image], index) => ({
+  return rows.map(([title, lower, upper, likes, image, video], index) => ({
     indicatorId: index + 1,
     title,
     description:
@@ -62,6 +63,7 @@ function seedIndicators(): MockIndicator[] {
     lowerReferenceLimit: lower,
     upperReferenceLimit: upper,
     imageUrl: asset(`images/${image}`),
+    videoUrl: asset(`videos/${video}`),
     likesCount: likes,
     isLiked: index === 1,
     isOwner: false,
@@ -70,13 +72,13 @@ function seedIndicators(): MockIndicator[] {
 }
 
 function seedDraft(): MockDraft {
+  // Новый черновик должен быть пустым: без названия, описания и медиафайлов.
   return {
     indicatorId: null,
-    title: 'Оценка питания по индексу нутритивной недостаточности',
+    title: '',
     description: '',
     lowerReferenceLimit: null,
     upperReferenceLimit: null,
-    imageUrl: asset('images/albumin.png'),
   };
 }
 
@@ -327,6 +329,9 @@ const mockAdapter: AxiosAdapter = async (config) => {
 
 /** Устанавливает mock-адаптер для всех запросов приложения. */
 export function installMockApi(): void {
+  // Сохраняем стартовое состояние, чтобы mock-объекты были видны
+  // в localStorage сразу, а не только после первого изменения.
+  persist();
   axios.defaults.adapter = mockAdapter;
   biochemicalIndicatorApi.instance.defaults.adapter = mockAdapter;
 }
