@@ -215,6 +215,17 @@ describe('лента из Redis', () => {
     expect(second).not.toBe(first);
   });
 
+  it('не создаёт несколько параллельных запросов первой карточки ленты', async () => {
+    backend.indicators = [makeIndicator(1)];
+
+    await Promise.all([store.dispatch(fetchFeedFirst()), store.dispatch(fetchFeedFirst())]);
+
+    const feedRequests = backend.requests.filter(
+      (request) => request.path === '/api/biochemical-indicators/feed',
+    );
+    expect(feedRequests).toHaveLength(1);
+  });
+
   it('авторизованному пользователю при обрыве связи сообщает об ошибке', async () => {
     login();
     backend.failRequests = true;

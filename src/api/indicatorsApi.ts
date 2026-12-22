@@ -48,11 +48,29 @@ export async function fetchIndicatorsPage(
  * next=false — текущая карточка (при первом запросе лента формируется),
  * next=true — следующая; после 100-й карточки бэкенд сам формирует новую ленту.
  */
-export async function fetchFeedCard(next = false): Promise<BiochemicalIndicator> {
+let firstFeedRequest: Promise<BiochemicalIndicator> | null = null;
+
+async function requestFeedCard(next: boolean): Promise<BiochemicalIndicator> {
   const response =
     await biochemicalIndicatorApi.api.biochemicalIndicatorControllerGetBiochemcialIndicatorFeed({
       next: next ? 'true' : undefined,
     });
 
   return toIndicator(response.data);
+}
+
+export function fetchFeedCard(next = false): Promise<BiochemicalIndicator> {
+  if (next) {
+    return requestFeedCard(true);
+  }
+
+  // Первую карточку ленты запрашивают и App, и страница «Лента». Без общего
+  // промиса запросы уходят параллельно без cookie connect.sid, и бэкенд
+  // создаёт под каждый из них отдельную гостевую сессию в Redis.
+  if (!firstFeedRequest) {
+    firstFeedRequest = requestFeedCard(false).finally(() => {
+      firstFeedRequest = null;
+    });
+  }
+  return firstFeedRequest;
 }
